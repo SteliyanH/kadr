@@ -33,6 +33,7 @@ let url = try await Video {
 
 ### Essentials
 
+- <doc:Diagnostics>
 - <doc:FrameAccuracy>
 - <doc:MigrationGuide>
 - <doc:KnownPlatformIssues>
@@ -42,6 +43,12 @@ let url = try await Video {
 - ``Video``
 - ``VideoBuilder``
 - ``AudioBuilder``
+
+### Diagnostics
+
+- ``Video/diagnose()``
+- ``Diagnostic``
+- ``ClipReference``
 
 ### Clip Types
 

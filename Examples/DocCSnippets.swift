@@ -249,6 +249,32 @@ func doccSnippet_CustomCompositors_3() async throws {
     _ = graded
 }
 
+// Kadr.docc/Diagnostics.md:12
+func doccSnippet_Diagnostics_1() async throws {
+    let video = Video {
+        VideoClip(url: beachURL)
+        Transition.dissolve(duration: 0.5)
+        VideoClip(url: sunsetURL).filter(.mono)
+    }
+    .preset(.reelsAndShorts)
+
+    for diagnostic in await video.diagnose() {
+        print(diagnostic)
+    }
+    _ = video
+}
+
+// Kadr.docc/Diagnostics.md:56
+func doccSnippet_Diagnostics_2() async throws {
+    let diagnostics = await video.diagnose()
+    if let worst = diagnostics.first, worst.severity == .error {
+        print("Not exporting: \(worst)")
+        return
+    }
+    try await video.export(to: outputURL)
+    _ = diagnostics
+}
+
 // Kadr.docc/FrameAccuracy.md:31
 func doccSnippet_FrameAccuracy_1() async throws {
     // Frame-accurate (CMTime):
