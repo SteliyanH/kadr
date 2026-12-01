@@ -24,6 +24,7 @@ internal enum CompositionBuilder {
         multiInputCompositor: (any MultiInputCompositor)? = nil,
         compositorWindow: CMTimeRange? = nil
     ) async throws -> CompositionResult {
+        let clips = try await resolvingUntrimmedDurations(in: clips)
         // Multi-track path engages whenever any clip has an explicit startTime or is a Track —
         // both shapes of the v0.6 hybrid DSL produce parallel sub-timelines. v0.8 also routes
         // transform-bearing single-track compositions through this path, since the multi-track
@@ -47,6 +48,35 @@ internal enum CompositionBuilder {
         }
         removeEmptyAudioTracks(from: result)
         return result
+    }
+
+    /// Trims each untrimmed `VideoClip` to its whole asset when the clips include a
+    /// transition.
+    ///
+    /// An untrimmed clip reports a duration of zero until its asset loads, and
+    /// transition planning needs every clip's length, so a crossfade between two
+    /// untrimmed clips used to be rejected with "requires both adjacent clips to have
+    /// a known duration". Export, preview and thumbnails all build here, and all of
+    /// them are async, so the length is read here instead.
+    static func resolvingUntrimmedDurations(in clips: [any Clip]) async throws -> [any Clip] {
+        guard clips.contains(where: { $0 is Transition }) else { return clips }
+        var resolved: [any Clip] = []
+        resolved.reserveCapacity(clips.count)
+        for clip in clips {
+            guard let video = clip as? VideoClip, video.trimRange == nil else {
+                resolved.append(clip)
+                continue
+            }
+            let duration: CMTime
+            do {
+                duration = try await AVURLAsset(url: video.url).load(.duration)
+            } catch {
+                throw KadrError.invalidURL(video.url)
+            }
+            guard duration.isNumeric, duration > .zero else { throw KadrError.invalidURL(video.url) }
+            resolved.append(video.trimmed(to: CMTimeRange(start: .zero, duration: duration)))
+        }
+        return resolved
     }
 
     /// Drops composition audio tracks that ended up with no segments, plus any
@@ -754,11 +784,7 @@ internal enum CompositionBuilder {
     // fade:     no overlap; each side gets duration/2 within its own clip; tail/head don't share time
 
     private static func overlap(during transition: Transition) -> CMTime {
-        switch transition {
-        case .dissolve(let d): return d
-        case .fade:            return .zero
-        case .slide(_, let d): return d
-        }
+        transition.timelineOverlap
     }
 
     private static func outgoingTail(of transition: Transition) -> CMTime {
