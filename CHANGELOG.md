@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-02
+
+### Fixed
+
+- **An `ImageClip` keeps its shape.** It was stretched to the frame's shape,
+  so a square or landscape photo in a vertical video came out squashed. It now
+  fills the frame and its edges are cropped, as a `VideoClip`'s are.
+- **`ImageClip.background(_:)` works.** It did nothing. An image with a
+  background is now shown whole, centred on that colour, as its documentation
+  says.
+- **A video of one `ImageClip` keeps everything set on it.** The shortcut that
+  encodes a lone image directly ignored its transform, opacity and start time,
+  used only the first background track's file (without its volume, fades or
+  ducking), and dropped captions. It's now taken only when none of those are
+  set, from both `export(to:)` and `exporter(to:)`, so `.opacity(0)` on a
+  lone image no longer exports it fully visible.
+
 ## [1.3.1] - 2026-12-01
 
 ### Fixed
