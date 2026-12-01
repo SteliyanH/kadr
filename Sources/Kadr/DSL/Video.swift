@@ -106,6 +106,21 @@ public struct Video: Sendable {
         self.duration = Self.totalDuration(of: clips)
     }
 
+    /// The clip, when the whole video is one `ImageClip` that can be encoded straight
+    /// to the output, skipping the composition and a second encode.
+    ///
+    /// Only when nothing else would change the result. Before 1.3.2 the shortcut was
+    /// also taken for a clip with a transform, opacity or start time (all ignored),
+    /// with background audio (only the first track's file was used, without its
+    /// volume, fades or ducking), and with captions (dropped).
+    internal var imageFastPathClip: ImageClip? {
+        guard clips.count == 1, let clip = clips.first as? ImageClip,
+              !clip.hasAnimationOrLayout, clip.startTime == nil,
+              overlays.isEmpty, crop == nil, audioTracks.isEmpty, captions.isEmpty,
+              quality == .automatic else { return nil }
+        return clip
+    }
+
     internal init(
         clips: [any Clip],
         audioTracks: [AudioTrack],
@@ -321,14 +336,13 @@ public struct Video: Sendable {
         // whatever the encoder felt like, with nothing to indicate the request was
         // dropped. Found by a benchmark whose writer-path numbers came back
         // identical to the session path, because it was never leaving this branch.
-        if clips.count == 1, let imageClip = clips.first as? ImageClip, overlays.isEmpty, crop == nil,
-           quality == .automatic {
-            let audioURL = imageClip.audioURL ?? audioTracks.first?.url
+        if let imageClip = imageFastPathClip {
             return try await ImageEncoder.encode(
                 image: imageClip.image,
+                background: imageClip.backgroundColor,
                 duration: imageClip.duration,
                 preset: preset,
-                audioURL: audioURL,
+                audioURL: imageClip.audioURL,
                 to: url
             )
         }
@@ -365,7 +379,7 @@ public struct Video: Sendable {
     /// progress reporting via `AsyncThrowingStream<ExportProgress, Error>`,
     /// estimated time remaining, or cancellation. Otherwise prefer ``export(to:)``.
     public func exporter(to url: URL) -> Exporter {
-        Exporter(clips: clips, audioTracks: audioTracks, preset: preset, overlays: overlays, crop: crop, multiInputCompositor: multiInputCompositor, compositorWindow: compositorWindow, captions: captions, quality: quality, outputURL: url)
+        Exporter(clips: clips, audioTracks: audioTracks, preset: preset, overlays: overlays, crop: crop, multiInputCompositor: multiInputCompositor, compositorWindow: compositorWindow, captions: captions, quality: quality, imageFastPathClip: imageFastPathClip, outputURL: url)
     }
 
     // MARK: - Preview

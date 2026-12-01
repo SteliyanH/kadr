@@ -9,8 +9,15 @@ import AppKit
 
 internal enum ImageEncoder {
 
+    /// Encodes `image` as a still video of the preset's size.
+    ///
+    /// The image keeps its shape. Without a `background` it fills the frame and its
+    /// edges are cropped, as a `VideoClip` is. With one, the whole image is shown,
+    /// centred on that colour. Before 1.3.2 the image was stretched to the frame's
+    /// shape and `background` was ignored.
     static func encode(
         image: PlatformImage,
+        background: PlatformColor? = nil,
         duration: CMTime,
         preset: Preset,
         audioURL: URL?,
@@ -36,6 +43,7 @@ internal enum ImageEncoder {
 
         try await encodeImageToVideo(
             image: image,
+            background: background,
             duration: duration,
             width: width,
             height: height,
@@ -61,6 +69,7 @@ internal enum ImageEncoder {
 
     private static func encodeImageToVideo(
         image: PlatformImage,
+        background: PlatformColor?,
         duration: CMTime,
         width: Int,
         height: Int,
@@ -98,7 +107,7 @@ internal enum ImageEncoder {
             throw KadrError.noClipsProvided
         }
 
-        let pixelBuffer = try createPixelBuffer(from: image, width: width, height: height)
+        let pixelBuffer = try createPixelBuffer(from: image, background: background, width: width, height: height)
 
         for frameIndex in 0..<totalFrames {
             while !videoInput.isReadyForMoreMediaData {
@@ -118,7 +127,7 @@ internal enum ImageEncoder {
         }
     }
 
-    private static func createPixelBuffer(from image: PlatformImage, width: Int, height: Int) throws -> CVPixelBuffer {
+    private static func createPixelBuffer(from image: PlatformImage, background: PlatformColor?, width: Int, height: Int) throws -> CVPixelBuffer {
         var pixelBuffer: CVPixelBuffer?
         let status = CVPixelBufferCreate(
             kCFAllocatorDefault,
@@ -159,10 +168,26 @@ internal enum ImageEncoder {
             throw KadrError.exportFailed(underlying: NSError(domain: "Kadr", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to convert image to CGImage"]))
         }
 
-        // Draw scaled to fill
-        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let frame = CGRect(x: 0, y: 0, width: width, height: height)
+        context.setFillColor(background?.cgColor ?? CGColor(gray: 0, alpha: 1))
+        context.fill(frame)
+        context.interpolationQuality = .high
+        context.draw(cgImage, in: placement(of: CGSize(width: cgImage.width, height: cgImage.height), in: frame.size, fit: background != nil))
 
         return buffer
+    }
+
+    /// Where an image of `size` is drawn in a frame of `frame`, centred and keeping
+    /// its shape: covering the frame (fill), or inside it (fit).
+    static func placement(of size: CGSize, in frame: CGSize, fit: Bool) -> CGRect {
+        guard size.width > 0, size.height > 0 else { return CGRect(origin: .zero, size: frame) }
+        let scales = (frame.width / size.width, frame.height / size.height)
+        let scale = fit ? min(scales.0, scales.1) : max(scales.0, scales.1)
+        let drawn = CGSize(width: size.width * scale, height: size.height * scale)
+        return CGRect(
+            x: (frame.width - drawn.width) / 2, y: (frame.height - drawn.height) / 2,
+            width: drawn.width, height: drawn.height
+        )
     }
 
     private static func platformImageToCGImage(_ image: PlatformImage) -> CGImage? {

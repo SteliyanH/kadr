@@ -23,6 +23,8 @@ public final class Exporter: @unchecked Sendable {
     internal let captions: [Caption]
     internal let quality: ExportQuality
     internal let outputURL: URL
+    /// ``Video/imageFastPathClip`` of the video this exports.
+    internal let imageFastPathClip: ImageClip?
     private let cancellationToken = CancellationToken()
 
     internal init(
@@ -35,6 +37,7 @@ public final class Exporter: @unchecked Sendable {
         compositorWindow: CMTimeRange? = nil,
         captions: [Caption] = [],
         quality: ExportQuality = .automatic,
+        imageFastPathClip: ImageClip? = nil,
         outputURL: URL
     ) {
         self.clips = clips
@@ -47,6 +50,7 @@ public final class Exporter: @unchecked Sendable {
         self.captions = captions
         self.quality = quality
         self.outputURL = outputURL
+        self.imageFastPathClip = imageFastPathClip
     }
 
     /// Begin the export and yield ``ExportProgress`` updates. The final element is at
@@ -56,7 +60,7 @@ public final class Exporter: @unchecked Sendable {
         let token = cancellationToken
 
         return AsyncThrowingStream { continuation in
-            Task { [clips, audioTracks, preset, overlays, crop, multiInputCompositor, compositorWindow, captions, quality, outputURL] in
+            Task { [clips, audioTracks, preset, overlays, crop, multiInputCompositor, compositorWindow, captions, quality, outputURL, imageFastPathClip] in
                 do {
                     guard !clips.isEmpty else {
                         throw KadrError.noClipsProvided
@@ -66,17 +70,15 @@ public final class Exporter: @unchecked Sendable {
                         throw KadrError.cancelled
                     }
 
-                    // Single ImageClip fast path — skip when overlays or crop are set
-                    // (both need the videoComposition path: animation tool for overlays,
-                    // adjusted renderSize+offset for crop).
-                    if clips.count == 1, let imageClip = clips.first as? ImageClip, overlays.isEmpty, crop == nil {
+                    // Single ImageClip fast path, on the same terms as Video.export.
+                    if let imageClip = imageFastPathClip {
                         continuation.yield(ExportProgress(fractionCompleted: 0))
-                        let audioURL = imageClip.audioURL ?? audioTracks.first?.url
                         _ = try await ImageEncoder.encode(
                             image: imageClip.image,
+                            background: imageClip.backgroundColor,
                             duration: imageClip.duration,
                             preset: preset,
-                            audioURL: audioURL,
+                            audioURL: imageClip.audioURL,
                             to: outputURL
                         )
                         continuation.yield(ExportProgress(fractionCompleted: 1.0, estimatedTimeRemaining: 0))
