@@ -29,6 +29,7 @@ let url = try await Video {
 - **Overlays don't export in the iOS Simulator.** Exports with text or image overlays throw `KadrError` there, because Core Animation export is broken on the Simulator. They work on devices and macOS. Previews are unaffected.
 - **Transitions sit between two clips**, never first or last, and must be shorter than the clips beside them. A dissolve or a slide overlaps its clips, so it shortens the video by its length; a fade does not.
 - **`try` goes outside the builder.** Build a throwing value such as `try LUT(url:)` before `Video { … }` and use it inside.
+- **Check before exporting**: `await video.diagnose()` returns, without rendering, what will make the export differ from what you asked for (a 60 fps source in a 30 fps export, HDR converted to SDR, a missing file, overlays on the Simulator), each with a fix. Match on `kind`, not the message. New in 1.4.
 - **Lists work inside `Video {}`**: `Video { urls.map { VideoClip(url: $0) } }`.
 
 ## Docs
@@ -39,6 +40,7 @@ let url = try await Video {
 - [Multi-Track Composition](https://steliyanh.github.io/kadr/articles/MultiTrackComposition.md): layers, picture-in-picture, named tracks
 - [Slideshows](https://steliyanh.github.io/kadr/articles/Slideshows.md): photos with Ken Burns motion and transitions
 - [Custom Compositors](https://steliyanh.github.io/kadr/articles/CustomCompositors.md): per-frame Core Image processing
+- [Checking a Composition Before Export](https://steliyanh.github.io/kadr/articles/Diagnostics.md): `Video.diagnose()`, what it checks and how to read it
 - [Frame Accuracy](https://steliyanh.github.io/kadr/articles/FrameAccuracy.md): times, rounding and frame boundaries
 - [Known Platform Issues](https://steliyanh.github.io/kadr/articles/KnownPlatformIssues.md): Simulator limits and workarounds
 - [API reference](https://swiftpackageindex.com/SteliyanH/kadr/documentation/kadr): every public type, hosted on the Swift Package Index

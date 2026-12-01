@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+
+- **`Video.diagnose()`** reports, before rendering, what will make the export
+  differ from what the composition seems to ask for, each with a fix: a source
+  with more frames a second than the preset (after speed), a variable frame
+  rate, HDR converted to SDR, overlays on the iOS Simulator, a compositor the
+  engine won't run because every clip is on one track, a source it can't read,
+  and two notes: a crop from filling a frame of another shape, and the extra
+  encode clip filters cost. It reads only metadata and never throws. Each
+  `Diagnostic` has a stable `kind` and `severity`, a one-sentence `message`
+  and `fix`, and the clip it concerns as a `ClipReference` (its `ClipID` and
+  builder path). A new article, "Checking a Composition Before Export",
+  covers it. Designed in RFC #232.
+
 ## [1.3.1] - 2026-12-01
 
 ### Fixed
