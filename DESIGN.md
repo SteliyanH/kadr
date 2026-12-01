@@ -1352,3 +1352,309 @@ covered by the existing `SimulatorOverlayExportTests` conditions.
 - `hdrToSDR` has no fix (`fix == nil`): there is nothing to change until HDR export exists.
 - `ignoredCompositor` asks `CompositionBuilder.usesMultiTrackPath(_:)`, which `build`
   now uses too, so the check and the engine can't disagree.
+
+## v1.4 — Open engine
+
+**Status:** RFC. No code yet.
+
+### Motivation
+
+kadr can be extended in two places today, and both are narrow:
+
+- **`Compositor`** works on `VideoClip` only, and it doesn't run where it seems to. Each clip with a compositor
+  (or a filter) is first re-encoded to an 8-bit H.264 file by `FilterProcessor`. That encode covers the whole
+  source file, not the trimmed part, and preview and thumbnails pay for it too. Inside that pass,
+  `CompositorContext.time` is source time and `renderSize` is the source's size, though the docs promise
+  composition time and the canvas.
+- **`MultiInputCompositor`** receives a bare `[CIImage]` with no identity, and it runs only on the multi-track
+  path. On a single-track composition it's silently ignored, which is what `diagnose()`'s `ignoredCompositor`
+  check reports.
+
+Several things can't be extended at all:
+
+- **Clips:** an unknown `Clip` conformer is silently dropped. Its `duration` is still counted, so
+  `Video.duration` and the exported file disagree.
+- **Overlays:** an unknown `Overlay` draws as an empty layer.
+- **Transitions:** a closed enum.
+- **Crop and mask:** anonymous `any Compositor` values, so kadr-persistence can't save them. A project with a
+  per-clip crop loses it on save.
+
+kadr-pro's first modules are Animated Captions, Smart Reframe and later Cutout and an Effect Pack. Each needs an
+extension point. The architecture plan's rule is that **Pro uses only public API**: no `@_spi`, no `@testable`.
+Whatever Pro needs, everyone gets.
+
+### Goals
+
+1. A `VideoEffect` that runs **per frame inside the compositor**, with no pre-render pass, on every visual clip,
+   every `Track` and the whole `Video`. It is prepared once and asynchronously, with the clip's identity and
+   source.
+2. A `RenderableClip`: a clip whose frames come from code rather than a file.
+3. A `TransitionEffect`: a two-input transition, used through a new clip type (the enum stays frozen).
+4. An `OverlayRenderable`: an overlay drawn per frame by code.
+5. Effects with identity, so persistence can save, restore and preserve them. Crop and mask become public,
+   inspectable effects.
+6. Loudness measurement in core, streaming and correct at every sample rate.
+7. **No change for compositions that use none of this.** The existing build paths stay exactly as they are.
+
+### Non-goals
+
+- **Colour management, 10-bit and HDR export.** These are 1.5, and this design must not block them. The compositor
+  stays 8-bit BGRA in 1.4.
+- **Moving built-in overlays (text, image, sticker) into the compositor.** Also 1.5.
+- **Declaring the protocols stable.** That happens at 1.5, once Pro has used them. Until then they evolve only
+  additively (see Evolution below), so 1.4 → 1.5 breaks nobody.
+
+### The compositor path
+
+Every goal above needs the same thing: frames passing through kadr's own `AVVideoCompositing` with enough
+information to run per-clip code. Today `KadrVideoCompositor` gets only the multi-input compositor and track
+content ranges. Per-clip transform and opacity are baked into AVFoundation layer instructions and read back.
+
+1.4 adds a **fourth build path, the compositor path**. `CompositionBuilder.build` takes it when the composition
+needs anything the built-in compositor can't do:
+
+- any clip with an effect, a filter or a `Compositor`;
+- a `Track` or `Video` effect;
+- a `RenderableClip`, an `EffectTransition` or an `OverlayRenderable`;
+- a `MultiInputCompositor`. This fixes `ignoredCompositor`: on this path a single-track composition runs the
+  compositor too.
+
+Otherwise the simple, transitions and multi-track paths run unchanged, so every existing composition with
+none of these exports exactly as it does today.
+
+On the compositor path:
+
+- **Each visual clip gets its own source track**, or an empty one for a `RenderableClip`. The instruction carries a
+  `LayerPlan` per track: the clip's time range, its `ClipID`, its effects (already prepared), its layout and
+  animations, its group (`Track`), and any transition it takes part in.
+- **Per frame, the compositor works in this order:**
+  1. For each active layer, build the frame: the source frame, upright, or the renderable's frame.
+  2. Apply the clip's **filters** and filter animations, then its legacy **`Compositor`s**, then its
+     **effects**, in clip space.
+  3. **Place** it on the canvas: aspect-fill, then transform and opacity.
+  4. **Transitions** combine the outgoing and incoming placed frames with their `TransitionEffect`.
+  5. Each `Track` group is composited, then its **track effects** are applied.
+  6. All groups are combined with the `MultiInputCompositor`, or by alpha in declaration order.
+  7. **Video effects** are applied, then **renderable overlays**.
+  8. The result is rendered into the output buffer.
+- **`FilterProcessor` is retired on this path**, so filters cost no encode. It stays only for `reversed()`, which
+  needs the frames read backwards.
+- **Built-in transitions** (dissolve, fade and slide) are rendered here as internal `TransitionEffect`s, with the
+  same timing and overlap as today. This removes the recursive pre-render that transitions inside a `Track`
+  need now.
+- **One `CIContext` and one `MTLDevice`** are created per export or preview and shared by every effect through
+  the preparation context. Today it's a `CIContext()` per compositor instance.
+
+Preview runs the same compositor, so effects, renderable clips and renderable overlays show in an `AVPlayer` as
+well as in the exported file. Built-in overlays still don't show in preview until 1.5.
+
+### API
+
+**Effects**
+
+```swift
+/// Code that changes a clip's frames, a Track's or the whole video's. Runs per frame in the compositor.
+public protocol VideoEffect: Sendable {
+    /// Called once per export or preview, before the first frame, for each place the effect is used.
+    /// Slow work goes here: loading a model, analysing the source. The default returns `self`.
+    func prepare(for target: EffectTarget, in setup: EffectSetup) async throws -> any VideoEffectRenderer
+}
+
+/// The prepared effect. Called once per frame, synchronously, on the render queue.
+public protocol VideoEffectRenderer: Sendable {
+    func render(_ image: CIImage, context: EffectContext) -> CIImage
+}
+
+extension VideoEffect where Self: VideoEffectRenderer {
+    public func prepare(for target: EffectTarget, in setup: EffectSetup) async throws -> any VideoEffectRenderer { self }
+}
+
+public struct EffectSetup: Sendable {        // one per export or preview
+    public let renderSize: CGSize
+    public let frameRate: Int
+    public let ciContext: CIContext           // shared; render intermediates with it
+    public let device: (any MTLDevice)?
+}
+
+public enum EffectTarget: Sendable {          // where the effect is attached
+    case clip(EffectClipInfo)                 // id, duration, source URL and source time range, if from a file
+    case track(ClipID?)
+    case video
+}
+
+public struct EffectContext: Sendable {       // per frame; a struct so fields can be added in minor releases
+    public let time: CMTime                   // relative to the clip, Track or video it's attached to
+    public let compositionTime: CMTime
+    public let duration: CMTime               // of that clip, Track or video
+    public let renderSize: CGSize             // the canvas
+}
+```
+
+- A **stateless effect** conforms to both `VideoEffect` and `VideoEffectRenderer` and writes one method.
+- A **stateful one**, such as Smart Reframe, analyses the source in `prepare` and returns a renderer holding the
+  result. `prepare` runs for each place the effect is used, so one effect value can be shared between clips.
+- Per-frame `render` is **synchronous**, for the same reason as `Compositor` in v0.5: async per frame at
+  export rate is a footgun, and the heavy work belongs in `prepare`.
+- Effects are attached with **`.effect(_:)`** on `VideoClip`, `ImageClip`, `TitleSequence`, `Track` and `Video`,
+  and read back with `effects: [any VideoEffect]`. Clip effects work in **clip space**: the upright source frame,
+  at its own size, before placement. Track and Video effects work on the canvas.
+
+**Identity**
+
+```swift
+/// A stable, namespaced name for an effect type: "kadr.crop", "com.example.grain".
+public struct EffectTypeID: RawRepresentable, Hashable, Sendable, ExpressibleByStringLiteral { … }
+
+/// An effect persistence can save: it names its type, and its parameters are public and Codable.
+public protocol IdentifiedEffect: VideoEffect, Codable {
+    static var typeID: EffectTypeID { get }
+}
+```
+
+- Core only defines identity. kadr-persistence 0.7 keeps the registry: `typeID` → decoder. An effect it can't
+  decode is **preserved** as an opaque payload and written back unchanged on save, not dropped.
+- `"kadr."` is reserved for built-ins.
+- **Crop and mask become `CropEffect` and `MaskEffect`**: public structs with readable parameters. `crop(at:size:anchor:)`
+  and `mask(_:)` produce them, and append to `effects` instead of `compositors`.
+  - `MaskEffect` holds a `CIImage`, so it isn't `Codable` in core. Persistence stores its image through the
+    `ImageStore` it already has.
+  - These two run as effects, so they no longer cost a pre-render either.
+
+**Renderable clips**
+
+```swift
+/// A clip whose frames come from code. Its length is `duration`, which must be more than zero.
+public protocol RenderableClip: Clip {
+    func prepare(in setup: EffectSetup) async throws -> any ClipFrameSource
+}
+
+public protocol ClipFrameSource: Sendable {
+    /// The frame at `time`, clip-relative. Placed like any clip: aspect-fill, then transform and opacity.
+    func frame(at time: CMTime, context: EffectContext) -> CIImage
+}
+```
+
+A renderable clip takes effects, transforms, `at(time:)`, Tracks and transitions like any clip. An unknown
+`Clip` that is not a `RenderableClip` now **throws** (`KadrError.unsupportedFormat`, naming the type) instead of
+being dropped, and `diagnose()` reports it as `unsupportedClip`. `KadrError` is frozen, so no new case is added.
+
+**Transitions**
+
+```swift
+public protocol TransitionEffect: Sendable {
+    /// `progress` goes from 0 (all outgoing) to 1 (all incoming), linearly. Both images are placed on the canvas.
+    func render(from outgoing: CIImage, to incoming: CIImage, progress: Double, context: EffectContext) -> CIImage
+}
+
+/// A transition drawn by a `TransitionEffect`. It overlaps its clips by `duration`, as a dissolve does.
+public struct EffectTransition: Clip {
+    public init(_ effect: any TransitionEffect, duration: CMTime)
+    public init(_ effect: any TransitionEffect, duration: TimeInterval)
+}
+```
+
+`Transition` stays a frozen enum. `EffectTransition` is placed by the same rules: between two clips, never
+first or last, and shorter than either. The rules move from `Transition` into an internal protocol both
+conform to.
+
+**Renderable overlays**
+
+```swift
+/// An overlay drawn per frame by code. Positioned like any overlay: `position`, `size`, `anchor`,
+/// `opacity`, `visibilityRange`.
+public protocol OverlayRenderable: Overlay {
+    func prepare(in setup: EffectSetup) async throws -> any OverlayFrameSource
+}
+
+public protocol OverlayFrameSource: Sendable {
+    /// The overlay's image at `time` (composition time), or `nil` to draw nothing on that frame.
+    func image(at time: CMTime, context: EffectContext) -> CIImage?
+}
+```
+
+- Drawn in the compositor, so it **shows in preview** and isn't affected by the Simulator's Core Animation crash.
+- In 1.4 renderable overlays draw **below** the built-in ones, which are still Core Animation. 1.5 moves the
+  built-ins into the compositor and then follows declaration order.
+- An unknown `Overlay` that isn't renderable **throws**, as an unknown clip does.
+
+**Loudness, moved from kadr-audio**
+
+```swift
+public struct LoudnessMeasurement: Sendable, Equatable { integratedLUFS: Double; isSilent: Bool }
+public enum Loudness {
+    public enum Target { case social, podcast, broadcast, custom(Double) }
+    public static func measure(url: URL) async throws -> LoudnessMeasurement     // streaming
+    public static func integrated(samples: [Float], sampleRate: Double, channels: Int) -> LoudnessMeasurement
+    public static func gain(from: LoudnessMeasurement, to: Target) -> Double
+}
+extension AudioTrack { public func normalized(from: LoudnessMeasurement, to: Loudness.Target) -> AudioTrack }
+public enum AudioFile { public static func inspect(_ url: URL) async throws -> AudioFileInfo }
+```
+
+- **The same API as kadr-audio's.** kadr-audio 0.8 keeps deprecated typealiases for one minor.
+- **Streaming:** `measure` reads in chunks and keeps only the 400 ms gating blocks. Memory is about 5 kB per
+  minute (600 overlapping blocks of 8 bytes), where today it's about 0.5 GB for 5 minutes.
+- **Correct at every sample rate:** the K-weighting filter is designed from the file's sample rate with BS.1770's
+  analogue prototype. Today 48 kHz coefficients are used for every rate, which is the 44.1 kHz error.
+- **Fast:** the biquads use Accelerate (`vDSP`).
+- Tested against the EBU Tech 3341 conformance signals at 44.1 and 48 kHz.
+
+### Evolution
+
+The protocols are new in 1.4 and declared stable in 1.5. Between the two they change **only additively**: new
+fields on the context and setup structs, and new requirements that have default implementations. That's
+what the context structs are for. Anything that can't be done additively is found by the validation spike,
+before 1.4 ships.
+
+### Validation
+
+Before 1.4 is released, a throwaway package **outside this repository** builds four things against the public
+API only:
+
+- a film-grain `VideoEffect` that uses the shared `MTLDevice`;
+- a source-analysing effect that crops to a box found in `prepare`, the shape of Smart Reframe;
+- a gradient `RenderableClip`;
+- a wipe `EffectTransition`;
+- a word-by-word caption `OverlayRenderable`.
+
+If any of them needs `@testable` or internal access, the extension point isn't done.
+
+### Order of work within 1.4
+
+1. **The compositor path**, with filters, legacy compositors, built-in transitions and the multi-input compositor
+   on it. It must pass every existing filter, transition and compositor test on the new path, plus pixel
+   comparisons against the old path.
+2. **`VideoEffect`**, `EffectTypeID`, `IdentifiedEffect`, and the public `CropEffect` and `MaskEffect`.
+3. **`TransitionEffect`** and `EffectTransition`.
+4. **`RenderableClip`**, and unknown clips throwing.
+5. **`OverlayRenderable`**, and unknown overlays throwing.
+6. **Loudness in core.**
+7. **The validation spike**, then release. Then kadr-persistence 0.7 (registry) and kadr-audio 0.8 (typealiases).
+
+Each step is its own PR and ships nothing public until it's tested. Steps 1 and 6 are independent of the rest.
+
+### Decisions for review
+
+1. **Video-level effects**, not just clip and Track ones. Proposed: yes, because colour grades and film grain apply
+   to the whole video.
+2. **Filters stop pre-rendering** on the compositor path, which saves an encode per filtered clip. The output can
+   differ very slightly (no H.264 round trip in between), and a pixel test bounds the difference.
+3. **Legacy `Compositor` context on the new path:** composition time and canvas size, as documented. Today a
+   pre-rendered compositor gets source time and source size. Proposed: as documented, called out in the
+   CHANGELOG.
+4. **Renderable overlays below built-in overlays** until 1.5. Proposed: accept it and document it.
+5. **Two-phase effects** (`prepare` returns a renderer) rather than one protocol with a `prepare()` that mutates
+   state. Proposed: two-phase. It keeps renderers immutable and `Sendable`, and lets one effect value serve many
+   clips.
+6. **Unknown clips and overlays throw** with an existing `KadrError` case, as above. This changes behaviour (they
+   were dropped silently), but anything that relied on it was already producing the wrong file.
+
+### Risks
+
+- **Empty source tracks.** A `RenderableClip` needs the compositor to be called for frames where no source track
+  has media. `AVVideoCompositing` does call it for any instruction time range, but this is the first thing step 1
+  proves.
+- **Speed.** The built-in compositor is hardware-accelerated layer compositing; Core Image per frame costs more.
+  Only compositions that need the new path take it, and `KadrBenchmarks` gets a filtered-clip export to show it
+  is faster than today's pre-render.
+- **Scope.** This is the largest change since 1.0. The order of work keeps each step shippable and reversible.
