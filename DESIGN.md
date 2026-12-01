@@ -1233,7 +1233,10 @@ Call-site migration (all internal — examples + tests; no consumer code in this
 
 ## v1.4 — `Video.diagnose()`
 
-**Status:** RFC. No code yet.
+**Status:** Implemented for 1.4. The RFC (#232) was accepted as written, with all three
+review questions settled its way: the info-level checks ship, `ClipReference` stays, and
+the crop threshold is 10%. Where the code differs from the text below, see
+"As implemented" at the end of this section.
 
 ### Motivation
 
@@ -1331,3 +1334,21 @@ One fixture per check, in the style of `VideoOrientationTests`: a generated clip
 property (60 fps, VFR timestamps, HLG-tagged format description), and an assertion on
 `kind` and `severity`. A clean composition must return `[]`. The Simulator check is
 covered by the existing `SimulatorOverlayExportTests` conditions.
+
+### As implemented
+
+- **Variable frame rate is measured, not inferred from `minFrameDuration`.** One short
+  frame (a trimmed last frame, an edit) sets `minFrameDuration` on a constant-rate file.
+  `diagnose()` walks the sample table with a sample cursor instead (still no decoding)
+  and compares the 5th and 95th percentile frame intervals. It reports when they differ
+  by more than 10%. This is the measurement `kadr inspect` uses.
+- **Frame-rate downgrade counts speed.** A 60 fps source at `.speed(0.5)` shows 30
+  different frames a second, so it fits a 30 fps export and isn't reported.
+- **One report per source per check.** A file used by ten clips is reported once, at
+  the first clip that uses it, not ten times. `filterPreRender` is still per clip,
+  because each clip pays for its own pass.
+- **No `aspectFillCrop` for a clip with a transform.** A transform means the clip is
+  being laid out by hand, so its crop is deliberate.
+- `hdrToSDR` has no fix (`fix == nil`): there is nothing to change until HDR export exists.
+- `ignoredCompositor` asks `CompositionBuilder.usesMultiTrackPath(_:)`, which `build`
+  now uses too, so the check and the engine can't disagree.
