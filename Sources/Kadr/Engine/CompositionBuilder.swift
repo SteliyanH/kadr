@@ -1713,6 +1713,7 @@ internal enum CompositionBuilder {
 
         _ = try await ImageEncoder.encode(
             image: clip.image,
+            background: clip.backgroundColor,
             duration: clip.duration,
             preset: preset,
             audioURL: nil,
