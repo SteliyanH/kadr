@@ -27,7 +27,7 @@ let url = try await Video {
 - **Keyframe times are clip-relative.** A keyframe `.at(0.0, …)` is the clip's first frame, not the start of the video.
 - **Speed takes a `Speed`.** `.speed(0.5)` works for a number literal, but a rate in a variable needs `.speed(.flat(rate))`. A changing rate is `.speed(.curved(animation))`. The range is 0.25 to 4.
 - **Overlays don't export in the iOS Simulator.** Exports with text or image overlays throw `KadrError` there, because Core Animation export is broken on the Simulator. They work on devices and macOS. Previews are unaffected.
-- **Transitions sit between two clips**, never first or last, and must be shorter than the clips beside them. A dissolve overlaps its clips, so it shortens the video; a fade does not.
+- **Transitions sit between two clips**, never first or last, and must be shorter than the clips beside them. A dissolve or a slide overlaps its clips, so it shortens the video by its length; a fade does not.
 - **`try` goes outside the builder.** Build a throwing value such as `try LUT(url:)` before `Video { … }` and use it inside.
 - **Lists work inside `Video {}`**: `Video { urls.map { VideoClip(url: $0) } }`.
 

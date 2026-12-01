@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed
+
+- **A transition next to an untrimmed `VideoClip` no longer fails to export.**
+  The Cookbook's crossfade recipe, two untrimmed clips and a dissolve, compiled
+  and then threw "Transition placement requires both adjacent clips to have a
+  known duration", because an untrimmed clip's length isn't known until its
+  file is read. Export, preview and thumbnails now read it before placing the
+  transition.
+- **`Video.duration` and `Track.duration` are the length of the exported
+  file.** They added each transition's duration, so a 2 s clip, a 0.5 s
+  dissolve and a 2 s clip reported 4.5 s for a 3.5 s video. A dissolve or a
+  slide now subtracts its overlap, a fade adds nothing, and a clip placed with
+  `.at(time:)` extends the total only if it ends after the chain. Anything that
+  sized a scrubber or a progress bar from `duration` was running past the end.
+
 ## [1.3.0] - 2026-11-27
 
 ### Added

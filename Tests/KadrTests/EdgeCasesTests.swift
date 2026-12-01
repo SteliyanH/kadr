@@ -245,22 +245,25 @@ struct EdgeCasesTests {
         #expect(total >= 0)
     }
 
-    /// Untrimmed VideoClip combined with a transition. The clip's synchronous
-    /// `.duration` is `.zero` (asset isn't loaded yet), so transition validation
-    /// will see perSide > .zero and reject — even when the underlying asset is
-    /// plenty long. This is surprising behavior worth documenting.
-    @Test func untrimmedClipInTransitionThrows() async throws {
+    /// Untrimmed VideoClip next to a transition. Its synchronous `.duration` is
+    /// `.zero` until the asset loads; before 1.3.1 transition validation saw that
+    /// and rejected the export. The engine now reads the length before planning, so
+    /// the clip plays in full: 10 s + 3 s, and a fade overlaps nothing.
+    @Test func untrimmedClipInTransitionExports() async throws {
         let videoURL = try loadTestVideoURL()
         let outputURL = testOutputURL("untrimmed_in_trans")
 
-        await #expect(throws: KadrError.self) {
-            _ = try await Video {
-                VideoClip(url: videoURL)  // untrimmed → duration .zero synchronously
-                Transition.fade(duration: 0.5)
-                VideoClip(url: videoURL).trimmed(to: 0...3)
-            }
-            .export(to: outputURL)
+        let result = try await Video {
+            VideoClip(url: videoURL)  // untrimmed → duration .zero synchronously
+            Transition.fade(duration: 0.5)
+            VideoClip(url: videoURL).trimmed(to: 0...3)
         }
+        .preset(.custom(width: 320, height: 180, frameRate: 15, codec: .h264))
+        .export(to: outputURL)
+
+        let seconds = CMTimeGetSeconds(try await AVURLAsset(url: result).load(.duration))
+        #expect(abs(seconds - 13) < 0.2)
+        try? FileManager.default.removeItem(at: result)
     }
 
     /// fade(duration:) of zero should be rejected by validation (positive-duration check).

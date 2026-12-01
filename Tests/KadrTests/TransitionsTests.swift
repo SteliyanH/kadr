@@ -318,3 +318,71 @@ struct TransitionsTests {
         }
     }
 }
+
+/// `Video.duration` is the length of the exported file. Before 1.3.1 it added each
+/// transition's duration, so it overstated every video with a transition.
+struct TransitionDurationTests {
+
+    private let image = PlatformImage()
+
+    @Test(arguments: [
+        (Transition.dissolve(duration: 0.5), 3.5),          // overlaps both clips
+        (Transition.slide(direction: .fromLeft, duration: 0.5), 3.5),
+        (Transition.fade(duration: 0.5), 4.0),              // to black and back, no overlap
+    ])
+    func durationFollowsTheEngine(transition: Transition, expected: Double) {
+        let video = Video {
+            ImageClip(image, duration: 2)
+            transition
+            ImageClip(image, duration: 2)
+        }
+        #expect(abs(CMTimeGetSeconds(video.duration) - expected) < 0.001)
+    }
+
+    /// A clip on a layer of its own lengthens the video only if it ends later.
+    @Test func layeredClipExtendsOnlyPastTheChain() {
+        let short = Video {
+            ImageClip(image, duration: 3)
+            ImageClip(image, duration: 1).at(time: 1)
+        }
+        let long = Video {
+            ImageClip(image, duration: 3)
+            ImageClip(image, duration: 4).at(time: 1)
+        }
+        #expect(abs(CMTimeGetSeconds(short.duration) - 3) < 0.001)
+        #expect(abs(CMTimeGetSeconds(long.duration) - 5) < 0.001)
+    }
+
+    /// The exported file is as long as `duration` says, for each transition.
+    @Test(arguments: [Transition.dissolve(duration: 0.5), .slide(direction: .fromRight, duration: 0.5), .fade(duration: 0.5)])
+    func exportMatchesDuration(transition: Transition) async throws {
+        let video = Video {
+            ImageClip(SampleMedia.image(index: 0, size: CGSize(width: 320, height: 180)), duration: 2)
+            transition
+            ImageClip(SampleMedia.image(index: 1, size: CGSize(width: 320, height: 180)), duration: 2)
+        }
+        .preset(.custom(width: 320, height: 180, frameRate: 15, codec: .h264))
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("duration_\(UUID().uuidString).mp4")
+        let file = try await video.export(to: output)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let exported = CMTimeGetSeconds(try await AVURLAsset(url: file).load(.duration))
+        #expect(abs(exported - CMTimeGetSeconds(video.duration)) < 0.1)
+    }
+
+    /// The Cookbook's crossfade recipe: two untrimmed clips and a dissolve. Before
+    /// 1.3.1 it compiled and then threw at export.
+    @Test func cookbookCrossfadeOfUntrimmedClips() async throws {
+        let url = try #require(Bundle.module.url(forResource: "sample", withExtension: "mov"))
+        let video = Video {
+            VideoClip(url: url)
+            Transition.dissolve(duration: 0.75)
+            VideoClip(url: url)
+        }
+        .preset(.custom(width: 320, height: 180, frameRate: 15, codec: .h264))
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("crossfade_\(UUID().uuidString).mp4")
+        let file = try await video.export(to: output)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let exported = CMTimeGetSeconds(try await AVURLAsset(url: file).load(.duration))
+        #expect(abs(exported - 19.25) < 0.2)               // 10 + 10 − 0.75
+    }
+}
