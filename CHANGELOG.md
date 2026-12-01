@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-01
+
 ### Fixed
 
 - **A transition next to an untrimmed `VideoClip` no longer fails to export.**
