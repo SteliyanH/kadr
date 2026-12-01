@@ -105,11 +105,12 @@ public struct Track: Clip, Sendable {
         Track(clips: clips, startTime: startTime, name: name, opacityFactor: factor)
     }
 
-    /// Sum of the track's inner clip durations (in track-relative time). For untrimmed
-    /// `VideoClip`s the contribution is `.zero` synchronously — load
-    /// ``VideoClip/metadata`` to read the asset's true duration.
+    /// How long the track plays, in track-relative time: its clips one after
+    /// another, less the overlap of each dissolve and slide, as ``Video/duration``
+    /// counts them. For untrimmed `VideoClip`s the contribution is `.zero`
+    /// synchronously — load ``VideoClip/metadata`` to read the asset's true duration.
     public var duration: CMTime {
-        clips.reduce(CMTime.zero) { CMTimeAdd($0, $1.duration) }
+        Transition.timelineDuration(of: clips)
     }
 
     /// Tracks themselves don't carry a ``ClipID``. The clips *inside* a track are

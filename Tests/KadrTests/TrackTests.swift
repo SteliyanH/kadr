@@ -82,14 +82,16 @@ struct TrackTests {
         #expect(CMTimeGetSeconds(track.duration) == 5.0)
     }
 
-    @Test func durationIncludesTransitions() {
+    /// A dissolve overlaps the clips it joins, so it shortens the track: 2 + 2 − 0.5.
+    /// Before 1.3.1 this added the dissolve instead, 4.5.
+    @Test func durationSubtractsDissolveOverlap() {
         let img = PlatformImage()
         let track = Track {
             ImageClip(img, duration: 2.0)
             Kadr.Transition.dissolve(duration: 0.5)
             ImageClip(img, duration: 2.0)
         }
-        #expect(CMTimeGetSeconds(track.duration) == 4.5)
+        #expect(CMTimeGetSeconds(track.duration) == 3.5)
     }
 
     // MARK: - Track in a Video composition

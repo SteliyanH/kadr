@@ -67,11 +67,16 @@ public struct Video: Sendable {
 
     public internal(set) var captions: [Caption]
 
-    /// The total media-timeline duration of the composition.
+    /// The total media-timeline duration of the composition: the length of the
+    /// exported file.
     ///
-    /// Sum of each clip's `Clip/duration`, post-speed and post-trim. For an
-    /// untrimmed `VideoClip` the contribution is `CMTime.zero` because the asset
-    /// hasn't been loaded yet — use ``VideoClip/metadata`` for the asset's true duration.
+    /// Chained clips add up, post-speed and post-trim, less the overlap of each
+    /// dissolve and slide (a fade overlaps nothing), and a clip placed with
+    /// `.at(time:)` or a `Track` extends it if it ends later. For an untrimmed
+    /// `VideoClip` the contribution is `CMTime.zero` because the asset hasn't been
+    /// loaded yet — use ``VideoClip/metadata`` for the asset's true duration.
+    /// Before 1.3.1 this added each transition's duration instead of subtracting
+    /// its overlap, so it overstated any video with a transition.
     ///
     /// Computed once at construction and stored (v0.13). `Video` is immutable, so the
     /// value is fully determined by `clips` at init time; storing it makes repeated reads
@@ -83,7 +88,7 @@ public struct Video: Sendable {
     /// ``duration``; both initializers route through it so the walk happens exactly once
     /// per `Video` construction.
     private static func totalDuration(of clips: [any Clip]) -> CMTime {
-        clips.reduce(CMTime.zero) { CMTimeAdd($0, $1.duration) }
+        Transition.timelineDuration(of: clips)
     }
 
     /// Build a `Video` from a result-builder block of clips.
