@@ -14,6 +14,8 @@ let inset = URL(fileURLWithPath: "/tmp/inset.mov")
 let a = URL(fileURLWithPath: "/tmp/a.mov")
 let b = URL(fileURLWithPath: "/tmp/b.mov")
 let lutURL = URL(fileURLWithPath: "/tmp/grade.cube")
+let beachURL = URL(fileURLWithPath: "/tmp/beach.mov")
+let sunsetURL = URL(fileURLWithPath: "/tmp/sunset.mov")
 
 var heroImage: PlatformImage { ReadmeArt.scene(0) }
 var first: PlatformImage { ReadmeArt.scene(0) }

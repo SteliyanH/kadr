@@ -16,6 +16,12 @@ internal enum CompositionBuilder {
         let videoComposition: AVMutableVideoComposition?
     }
 
+    /// Whether `build` takes the multi-track path, the only one that runs a
+    /// ``MultiInputCompositor``. `Video.diagnose()` asks the same question.
+    static func usesMultiTrackPath(_ clips: [any Clip]) -> Bool {
+        clips.contains { $0.startTime != nil || $0 is Track || $0.hasAnimationOrLayout }
+    }
+
     static func build(
         from clips: [any Clip],
         audioTracks: [AudioTrack],
@@ -30,9 +36,8 @@ internal enum CompositionBuilder {
         // transform-bearing single-track compositions through this path, since the multi-track
         // builder is the only one that produces a videoComposition with per-clip layer
         // instructions (which is where setTransform(_:at:) lives).
-        let isMultiTrack = clips.contains { $0.startTime != nil || $0 is Track || $0.hasAnimationOrLayout }
         let result: CompositionResult
-        if isMultiTrack {
+        if usesMultiTrackPath(clips) {
             result = try await buildMultiTrack(
                 clips: clips,
                 audioTracks: audioTracks,
