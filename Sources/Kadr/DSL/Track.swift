@@ -56,12 +56,17 @@ public struct Track: Clip, Sendable {
     /// opacity `0.4`. Added in v0.10.
     public let opacityFactor: Double
 
+    /// Effects applied to the Track's clips composited together, on the video's
+    /// frame, in the order they were added. Set via ``effect(_:)``. Added in 1.5.
+    public let effects: [any VideoEffect]
+
     /// Build a track that starts at composition time `.zero` (composition's t=0).
     public init(name: String? = nil, @VideoBuilder _ content: () -> [any Clip]) {
         self.clips = content()
         self.startTime = .zero
         self.name = name
         self.opacityFactor = 1.0
+        self.effects = []
     }
 
     /// Build a track anchored at a `CMTime` start position.
@@ -70,6 +75,7 @@ public struct Track: Clip, Sendable {
         self.startTime = time
         self.name = name
         self.opacityFactor = 1.0
+        self.effects = []
     }
 
     /// Build a track anchored at a `TimeInterval` start position. Convenience overload.
@@ -78,11 +84,18 @@ public struct Track: Clip, Sendable {
     }
 
     /// Internal init used by modifiers to rebuild the track with mutated fields.
-    internal init(clips: [any Clip], startTime: CMTime?, name: String?, opacityFactor: Double) {
+    internal init(clips: [any Clip], startTime: CMTime?, name: String?, opacityFactor: Double, effects: [any VideoEffect]) {
         self.clips = clips
         self.startTime = startTime
         self.name = name
         self.opacityFactor = opacityFactor
+        self.effects = effects
+    }
+
+    /// Adds a ``VideoEffect`` to the Track. It draws on the Track's clips composited
+    /// together, on the video's frame, as they play. Added in 1.5.
+    public func effect(_ effect: any VideoEffect) -> Track {
+        Track(clips: clips, startTime: startTime, name: name, opacityFactor: opacityFactor, effects: effects + [effect])
     }
 
     /// Apply a per-track opacity factor in `0...1`. Multiplies every inner clip's
@@ -102,7 +115,7 @@ public struct Track: Clip, Sendable {
     /// Composes with per-clip `.opacity(_:)`: a clip at `.opacity(0.8)` inside this
     /// track at `.opacity(0.5)` renders at effective opacity `0.4`. Added in v0.10.
     public func opacity(_ factor: Double) -> Track {
-        Track(clips: clips, startTime: startTime, name: name, opacityFactor: factor)
+        Track(clips: clips, startTime: startTime, name: name, opacityFactor: factor, effects: effects)
     }
 
     /// How long the track plays, in track-relative time: its clips one after

@@ -1,3 +1,4 @@
+import CoreImage
 import CoreMedia
 import Foundation
 import Kadr
@@ -17,6 +18,13 @@ let b = URL(fileURLWithPath: "/tmp/b.mov")
 let lutURL = URL(fileURLWithPath: "/tmp/grade.cube")
 let beachURL = URL(fileURLWithPath: "/tmp/beach.mov")
 let sunsetURL = URL(fileURLWithPath: "/tmp/sunset.mov")
+
+/// `Grain` is defined by the first snippet in VideoEffects.md and used by a later one;
+/// this stands in for it.
+struct Grain: VideoEffect, VideoEffectRenderer {
+    var amount = 0.1
+    func render(_ image: CIImage, context: EffectContext) -> CIImage { image }
+}
 
 /// Stands in for an analysis an article's effect runs in `prepare`.
 func findSubject(in url: URL, during range: CMTimeRange?) async throws -> CGRect {
