@@ -40,7 +40,8 @@ internal enum PlaybackComposer {
             preset: video.preset,
             cropRect: cropRect,
             multiInputCompositor: video.multiInputCompositor,
-            compositorWindow: video.compositorWindow
+            compositorWindow: video.compositorWindow,
+            videoEffects: video.effects
         )
 
         // Simple path: CompositionBuilder doesn't build a videoComposition when there are

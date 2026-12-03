@@ -127,10 +127,13 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
                 image = work.apply(to: image, at: request.compositionTime, renderSize: renderContext.size)
             }
             if let geometry = instruction.flatMap({ geometry(for: trackID, in: $0) }) {
-                images.append(geometry.place(image, at: request.compositionTime, renderSize: renderContext.size))
-            } else {
-                images.append(image)
+                image = geometry.place(image, at: request.compositionTime, renderSize: renderContext.size)
             }
+            // A Track's effects, on its clips placed on the video's frame.
+            if let effects = instruction?.trackEffects[trackID] {
+                image = effects.apply(to: image, at: request.compositionTime, renderSize: renderContext.size)
+            }
+            images.append(image)
         }
 
         // Run the user's (or default) compositor.
@@ -138,7 +141,11 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
             time: request.compositionTime,
             renderSize: renderContext.size
         )
-        let output = compositor.process(images: images, context: context)
+        var output = compositor.process(images: images, context: context)
+        // The video's effects, on every clip composited.
+        if let effects = instruction?.videoEffects {
+            output = effects.apply(to: output, at: request.compositionTime, renderSize: renderContext.size)
+        }
 
         // Render the result CIImage into a fresh CVPixelBuffer from the render pool.
         guard let outputBuffer = renderContext.newPixelBuffer() else {
@@ -209,6 +216,11 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
     /// Per-track filters and compositors to run on a clip's frames before they're
     /// placed, by the composition time each clip occupies. Added in 1.5.
     var layerWork: [CMPersistentTrackID: [LayerWork]] = [:]
+
+    /// Effects on a Track, by the composition track its clips are on, and on the whole
+    /// video. Added in 1.5.
+    var trackEffects: [CMPersistentTrackID: GroupEffects] = [:]
+    var videoEffects: GroupEffects?
 
     /// Track IDs whose source frames the custom compositor needs at request time.
     /// Backing storage for the read-only base-class `requiredSourceTrackIDs` property;

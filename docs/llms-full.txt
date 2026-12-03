@@ -1777,6 +1777,26 @@ let video = Video {
 ``VideoClip``, ``ImageClip`` and ``TitleSequence`` all take effects, and a clip's
 effects run in the order they were added.
 
+## Tracks and the whole video
+
+A ``Track`` and the ``Video`` itself take effects too. These draw on the video's frame
+rather than one clip's: a Track's effect on its clips placed and composited together,
+the video's on every clip composited, before overlays.
+
+```swift
+let video = Video {
+    VideoClip(url: clipURL)
+    Track(at: 2) {
+        VideoClip(url: inset).transform(Transform(scale: 0.4))
+    }
+    .effect(Grain(amount: 0.3))     // only the inset is grainy
+}
+.effect(Grain())                    // a little grain over everything
+```
+
+The ``EffectContext`` of a Track's effect counts time from the Track's start, and a
+video effect's from the start of the video.
+
 ## Preparing first
 
 `render` is called for every frame, synchronously, so it has to be quick. Work that
@@ -1801,8 +1821,9 @@ struct FollowTheSubject: VideoEffect {
 }
 ```
 
-`prepare` runs once per export, preview or thumbnail request, for each clip the effect
-is attached to, so one effect value can be shared between clips. If it throws, the
+`prepare` runs once per export, preview or thumbnail request, for each clip, Track or
+video the effect is attached to, so one effect value can be shared. Its
+``EffectTarget`` says which. If it throws, the
 export throws the same error.
 
 ``EffectSetup`` has the size and frame rate of the video, a shared `CIContext` for

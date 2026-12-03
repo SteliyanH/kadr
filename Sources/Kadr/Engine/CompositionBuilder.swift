@@ -44,8 +44,10 @@ internal enum CompositionBuilder {
     /// ``MultiInputCompositor``, is drawn by `KadrVideoCompositor`: on the multi-track
     /// route, or on the transitions route for a chain with transitions. Filters cost no
     /// pre-render, and the compositor runs whatever the shape of the composition.
-    static func route(for clips: [any Clip], multiInputCompositor: (any MultiInputCompositor)?) -> Route {
-        let compositorWork = multiInputCompositor != nil || hasDirectLayerWork(clips)
+    static func route(
+        for clips: [any Clip], multiInputCompositor: (any MultiInputCompositor)?, videoEffects: [any VideoEffect] = []
+    ) -> Route {
+        let compositorWork = multiInputCompositor != nil || !videoEffects.isEmpty || hasDirectLayerWork(clips)
         if usesMultiTrackPath(clips) { return .multiTrack(inCompositor: compositorWork) }
         if clips.contains(where: { $0 is Transition }) { return .transitions(inCompositor: compositorWork) }
         return compositorWork ? .multiTrack(inCompositor: true) : .simple
@@ -63,6 +65,8 @@ internal enum CompositionBuilder {
         var direct = separately ? [] : chained
         direct += clips.filter { $0.startTime != nil && !($0 is Track) }
         for case let track as Track in clips where !track.clips.contains(where: { $0 is Transition || $0 is Track }) {
+            // A Track drawn directly takes its effects in the compositor.
+            if !track.effects.isEmpty { return true }
             direct += track.clips
         }
         return direct.contains(where: LayerWork.isNeeded)
@@ -74,7 +78,8 @@ internal enum CompositionBuilder {
         preset: Preset,
         cropRect: CGRect? = nil,
         multiInputCompositor: (any MultiInputCompositor)? = nil,
-        compositorWindow: CMTimeRange? = nil
+        compositorWindow: CMTimeRange? = nil,
+        videoEffects: [any VideoEffect] = []
     ) async throws -> CompositionResult {
         let clips = try await resolvingUntrimmedDurations(in: clips)
         // Multi-track path engages whenever any clip has an explicit startTime or is a Track —
@@ -83,7 +88,7 @@ internal enum CompositionBuilder {
         // builder is the only one that produces a videoComposition with per-clip layer
         // instructions (which is where setTransform(_:at:) lives).
         let result: CompositionResult
-        switch route(for: clips, multiInputCompositor: multiInputCompositor) {
+        switch route(for: clips, multiInputCompositor: multiInputCompositor, videoEffects: videoEffects) {
         case .multiTrack(let inCompositor):
             result = try await buildMultiTrack(
                 clips: clips,
@@ -92,13 +97,14 @@ internal enum CompositionBuilder {
                 cropRect: cropRect,
                 multiInputCompositor: multiInputCompositor,
                 compositorWindow: compositorWindow,
+                videoEffects: videoEffects,
                 runsInCompositor: inCompositor
             )
         case .transitions(let inCompositor):
             result = try await buildWithTransitions(
                 clips: clips, audioTracks: audioTracks, preset: preset, cropRect: cropRect,
                 multiInputCompositor: multiInputCompositor, compositorWindow: compositorWindow,
-                runsInCompositor: inCompositor
+                videoEffects: videoEffects, runsInCompositor: inCompositor
             )
         case .simple:
             result = try await buildSimple(clips: clips, audioTracks: audioTracks, preset: preset, cropRect: cropRect)
@@ -180,9 +186,12 @@ internal enum CompositionBuilder {
         cropRect: CGRect? = nil,
         multiInputCompositor: (any MultiInputCompositor)? = nil,
         compositorWindow: CMTimeRange? = nil,
+        videoEffects: [any VideoEffect] = [],
         runsInCompositor: Bool = false
     ) async throws -> CompositionResult {
         let composition = AVMutableComposition()
+        // Effects on Tracks drawn directly, by the composition track their clips are on.
+        var trackEffects: [CMPersistentTrackID: GroupEffects] = [:]
 
         // Filters and compositors of the clips inserted below, run by the compositor
         // instead of being pre-rendered, keyed by the composition track they're on.
@@ -302,6 +311,7 @@ internal enum CompositionBuilder {
                     // Pre-render the Track's content to a temp .mp4, then insert that file as a single piece on the
                     // parallel track. The pre-render captures both video and audio, so the
                     // insertion preserves clip audio without extra plumbing.
+                    // Its effects are drawn in that separate build, as its video's effects.
                     let preRenderedURL = try await preRenderTrackToTempFile(
                         track,
                         preset: preset
@@ -330,6 +340,7 @@ internal enum CompositionBuilder {
                     // inner-clip transforms / opacity / animations are now collected
                     // alongside the parallel-track's animations array so the layer
                     // instruction gets per-inner-clip setTransform / setOpacity calls.
+                    let groupStart = insertion
                     for innerClip in track.clips {
                         let beforeIP = insertion
                         let contributesAudio = try await insertChainClip(
@@ -359,6 +370,12 @@ internal enum CompositionBuilder {
                                 opacityFactor: track.opacityFactor
                             ))
                         }
+                    }
+                    if runsInCompositor, !track.effects.isEmpty {
+                        trackEffects[parallelTrack.trackID] = GroupEffects(
+                            range: CMTimeRange(start: groupStart, end: insertion),
+                            effects: track.effects, target: .track(track.clipID)
+                        )
                     }
                 }
             } else {
@@ -425,9 +442,16 @@ internal enum CompositionBuilder {
         let instruction: AVMutableVideoCompositionInstruction
         if multiInputCompositor != nil || runsInCompositor {
             let kadrInstruction = KadrVideoCompositionInstruction()
+            let setup = effectSetup(renderSize: videoComposition.renderSize, preset: preset)
             kadrInstruction.layerWork = try await resolved(
-                layerWork, tracks: videoTracks, orientations: orientations,
-                setup: effectSetup(renderSize: videoComposition.renderSize, preset: preset)
+                layerWork, tracks: videoTracks, orientations: orientations, setup: setup
+            )
+            for (trackID, var effects) in trackEffects {
+                try await effects.prepare(in: setup)
+                kadrInstruction.trackEffects[trackID] = effects
+            }
+            kadrInstruction.videoEffects = try await preparedVideoEffects(
+                videoEffects, duration: totalDuration, setup: setup
             )
             kadrInstruction.multiInputCompositor = multiInputCompositor
             kadrInstruction.compositorWindow = compositorWindow
@@ -504,6 +528,16 @@ internal enum CompositionBuilder {
         return result
     }
 
+    /// The whole video's effects, prepared, or `nil` without any.
+    private static func preparedVideoEffects(
+        _ effects: [any VideoEffect], duration: CMTime, setup: EffectSetup
+    ) async throws -> GroupEffects? {
+        guard !effects.isEmpty else { return nil }
+        var group = GroupEffects(range: CMTimeRange(start: .zero, duration: duration), effects: effects, target: .video)
+        try await group.prepare(in: setup)
+        return group
+    }
+
     /// What effects are prepared with: one per build, so per export, preview or
     /// thumbnail request.
     private static func effectSetup(renderSize: CGSize, preset: Preset) -> EffectSetup {
@@ -528,7 +562,7 @@ internal enum CompositionBuilder {
         _ track: Track,
         preset: Preset
     ) async throws -> URL {
-        try await preRenderClipsToTempFile(clips: track.clips, preset: preset)
+        try await preRenderClipsToTempFile(clips: track.clips, preset: preset, effects: track.effects)
     }
 
     /// Generalized recursive pre-render: render an arbitrary `[any Clip]` sub-timeline
@@ -541,7 +575,8 @@ internal enum CompositionBuilder {
     /// empty / nil for those.
     private static func preRenderClipsToTempFile(
         clips: [any Clip],
-        preset: Preset
+        preset: Preset,
+        effects: [any VideoEffect] = []
     ) async throws -> URL {
         guard preRenderDepth < maxPreRenderDepth else {
             throw KadrError.exportFailed(underlying: NSError(
@@ -550,21 +585,24 @@ internal enum CompositionBuilder {
             ))
         }
         return try await $preRenderDepth.withValue(preRenderDepth + 1) {
-            try await preRenderClipsOnce(clips: clips, preset: preset)
+            try await preRenderClipsOnce(clips: clips, preset: preset, effects: effects)
         }
     }
 
     private static func preRenderClipsOnce(
         clips: [any Clip],
-        preset: Preset
+        preset: Preset,
+        effects: [any VideoEffect] = []
     ) async throws -> URL {
         let clips = try await bakingLayout(in: clips, preset: preset)
+        // A Track's effects are this sub-timeline's video effects.
         let trackResult = try await build(
             from: clips,
             audioTracks: [],
             preset: preset,
             cropRect: nil,
-            multiInputCompositor: nil
+            multiInputCompositor: nil,
+            videoEffects: effects
         )
 
         let outputURL = FileManager.default.temporaryDirectory
@@ -784,6 +822,7 @@ internal enum CompositionBuilder {
         cropRect: CGRect? = nil,
         multiInputCompositor: (any MultiInputCompositor)? = nil,
         compositorWindow: CMTimeRange? = nil,
+        videoEffects: [any VideoEffect] = [],
         runsInCompositor: Bool = false
     ) async throws -> CompositionResult {
         var layerWork: [CMPersistentTrackID: [LayerWork]] = [:]
@@ -867,14 +906,13 @@ internal enum CompositionBuilder {
             cropRect: cropRect
         )
         if runsInCompositor {
+            let setup = effectSetup(renderSize: videoComposition.renderSize, preset: preset)
             drawInCompositor(
                 videoComposition,
                 multiInputCompositor: multiInputCompositor,
                 compositorWindow: compositorWindow,
-                layerWork: try await resolved(
-                    layerWork, tracks: videoTracks, orientations: orientations,
-                    setup: effectSetup(renderSize: videoComposition.renderSize, preset: preset)
-                )
+                layerWork: try await resolved(layerWork, tracks: videoTracks, orientations: orientations, setup: setup),
+                videoEffects: try await preparedVideoEffects(videoEffects, duration: totalDuration, setup: setup)
             )
         }
 
@@ -1013,7 +1051,8 @@ internal enum CompositionBuilder {
         _ videoComposition: AVMutableVideoComposition,
         multiInputCompositor: (any MultiInputCompositor)?,
         compositorWindow: CMTimeRange?,
-        layerWork: [CMPersistentTrackID: [LayerWork]]
+        layerWork: [CMPersistentTrackID: [LayerWork]],
+        videoEffects: GroupEffects?
     ) {
         videoComposition.instructions = videoComposition.instructions.map { plain in
             let instruction = KadrVideoCompositionInstruction()
@@ -1022,6 +1061,7 @@ internal enum CompositionBuilder {
             instruction.multiInputCompositor = multiInputCompositor
             instruction.compositorWindow = compositorWindow
             instruction.layerWork = layerWork
+            instruction.videoEffects = videoEffects
             // Layer instructions list the top layer first; the compositor takes its
             // inputs bottom first.
             instruction.setRequiredSourceTrackIDs(instruction.layerInstructions.reversed().map(\.trackID))

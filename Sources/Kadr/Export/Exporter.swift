@@ -25,6 +25,8 @@ public final class Exporter: @unchecked Sendable {
     internal let outputURL: URL
     /// ``Video/imageFastPathClip`` of the video this exports.
     internal let imageFastPathClip: ImageClip?
+    /// ``Video/effects`` of the video this exports.
+    internal let effects: [any VideoEffect]
     private let cancellationToken = CancellationToken()
 
     internal init(
@@ -38,6 +40,7 @@ public final class Exporter: @unchecked Sendable {
         captions: [Caption] = [],
         quality: ExportQuality = .automatic,
         imageFastPathClip: ImageClip? = nil,
+        effects: [any VideoEffect] = [],
         outputURL: URL
     ) {
         self.clips = clips
@@ -51,6 +54,7 @@ public final class Exporter: @unchecked Sendable {
         self.quality = quality
         self.outputURL = outputURL
         self.imageFastPathClip = imageFastPathClip
+        self.effects = effects
     }
 
     /// Begin the export and yield ``ExportProgress`` updates. The final element is at
@@ -60,7 +64,7 @@ public final class Exporter: @unchecked Sendable {
         let token = cancellationToken
 
         return AsyncThrowingStream { continuation in
-            Task { [clips, audioTracks, preset, overlays, crop, multiInputCompositor, compositorWindow, captions, quality, outputURL, imageFastPathClip] in
+            Task { [clips, audioTracks, preset, overlays, crop, multiInputCompositor, compositorWindow, captions, quality, outputURL, imageFastPathClip, effects] in
                 do {
                     guard !clips.isEmpty else {
                         throw KadrError.noClipsProvided
@@ -93,7 +97,8 @@ public final class Exporter: @unchecked Sendable {
                         preset: preset,
                         cropRect: crop?.resolved(in: preset.resolution),
                         multiInputCompositor: multiInputCompositor,
-                        compositorWindow: compositorWindow
+                        compositorWindow: compositorWindow,
+                        videoEffects: effects
                     )
 
                     let stream = ExportEngine.export(
