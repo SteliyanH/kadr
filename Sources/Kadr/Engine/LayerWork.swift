@@ -5,7 +5,7 @@ import CoreMedia
 /// The work `KadrVideoCompositor` does to one clip's frames before placing them: the
 /// clip's filters, then its ``Compositor``s.
 ///
-/// Before 1.5 this ran in `FilterProcessor`, which re-encoded the whole source file to
+/// Before 1.5 this ran in a pre-render pass, which re-encoded the whole source file to
 /// an 8-bit H.264 intermediate before the composition was built, for preview and
 /// thumbnails as well as export. Running it per frame in the compositor costs no encode.
 ///
@@ -32,7 +32,7 @@ struct LayerWork: Sendable {
     init(range: CMTimeRange, clip: VideoClip) {
         self.range = range
         self.filters = clip.filters
-        // Padded to the filters, as FilterProcessor did.
+        // Padded to the filters, as the pre-render pass did.
         var animations = clip.filterAnimations
         if animations.count < clip.filters.count {
             animations += Array(repeating: nil, count: clip.filters.count - animations.count)

@@ -312,9 +312,8 @@ public struct VideoClip: Clip, Sendable {
     }
 
     /// Apply one or more ``Filter``s to this clip. Filters run per frame in kadr's
-    /// compositor, except in a sequence with transitions, where the clip is
-    /// pre-rendered once (until 1.5 every filtered clip was). See ``Filter`` for the
-    /// available presets and parameter ranges.
+    /// compositor, with no extra encode (until 1.5 a filtered clip was pre-rendered).
+    /// See ``Filter`` for the available presets and parameter ranges.
     ///
     /// Multiple `.filter(_:)` calls accumulate; you can also pass several filters in
     /// one call. Order matters: filters are applied left-to-right, top-to-bottom.

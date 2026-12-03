@@ -389,7 +389,7 @@ as a contract.
 Kadr separates the public DSL from the internal engine:
 
 - **DSL layer** *(public, semver-stable)* — `Video`, `Track`, `VideoClip`, `ImageClip`, `TitleSequence`, `Transition`, `AudioTrack`, `Preset`, `Exporter`, `Filter`, `Animation<T>`, `Transform`, plus the overlay / compositor / animation surfaces.
-- **Engine layer** *(internal, uses AVFoundation)* — `CompositionBuilder` (timeline assembly + multi-track routing), `KadrVideoCompositor` (custom `AVVideoCompositing`: clip filters and compositors per frame, and multi-input compositors), `FilterProcessor` (the pre-render a clip's filters still take in a sequence with transitions), `OverlayRenderer` (CALayer tree for `AVVideoCompositionCoreAnimationTool`), `PlaybackComposer` (`AVPlayerItem` for previews), `ExportEngine` (`AVAssetExportSession` driver), `ImageEncoder` (still-image fast path), `ReverseProcessor`.
+- **Engine layer** *(internal, uses AVFoundation)* — `CompositionBuilder` (timeline assembly + multi-track routing), `KadrVideoCompositor` (custom `AVVideoCompositing`: clip filters and compositors per frame, transitions when it draws them, and multi-input compositors), `OverlayRenderer` (CALayer tree for `AVVideoCompositionCoreAnimationTool`), `PlaybackComposer` (`AVPlayerItem` for previews), `ExportEngine` (`AVAssetExportSession` driver), `ImageEncoder` (still-image fast path), `ReverseProcessor`.
 
 The DSL is the stable public API. The engine is the implementation detail that can be refactored without breaking semver.
 

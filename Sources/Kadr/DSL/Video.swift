@@ -260,8 +260,8 @@ public struct Video: Sendable {
     /// .compositor(MultiplyBlend())
     /// ```
     ///
-    /// Since 1.5 it runs on a single-track composition too, except one whose clips
-    /// have transitions, where it's ignored (``Video/diagnose()`` reports it). See
+    /// Since 1.5 it runs on every composition, a single track with or without
+    /// transitions included; before, it ran only with parallel tracks. See
     /// ``MultiInputCompositor``.
     public func compositor(_ compositor: any MultiInputCompositor) -> Video {
         with {

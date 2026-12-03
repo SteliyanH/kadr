@@ -98,6 +98,14 @@ do {
         }.preset(.reelsAndShorts))
     })
 
+    results.append(try await harness.measure("filtered clips + dissolve (2x5s)") {
+        try await exportOnce(Video {
+            VideoClip(url: filterSource).filter(.mono)
+            Transition.dissolve(duration: 0.5)
+            VideoClip(url: filterSource).filter(.contrast(1.2))
+        }.preset(.reelsAndShorts))
+    })
+
     // v0.20 — the writer path. Paired deliberately with the session-path benchmark
     // above on the same fixture, because the question a maintainer will ask is not
     // "how fast is the writer" but "what does bitrate control cost". Reading the two

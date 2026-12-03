@@ -179,25 +179,15 @@ struct DiagnoseTests {
         #expect(diagnostics.first?.message.contains("HLG") == true)
     }
 
-    @Test func compositorOnOneTrackWithTransitionsIsIgnored() async throws {
+    @Test func aVideoCompositorIsNeverReportedIgnored() async throws {
+        // kadr 1.4 reported `ignoredCompositor`; since 1.5 it runs on every composition.
         let clip = try await movie(times: frames(fps: 30))
-        let chain = Video {
+        await expectNothing(Video { VideoClip(url: clip) }.preset(preset).compositor { images, _ in images[0] })
+        await expectNothing(Video {
             VideoClip(url: clip)
             Transition.dissolve(duration: 0.25)
             VideoClip(url: clip)
-        }.preset(preset).compositor { images, _ in images[0] }
-        let diagnostics = await chain.diagnose(onIOSSimulator: false)
-        #expect(kinds(diagnostics) == [.ignoredCompositor])
-        #expect(diagnostics.first?.severity == .warning)
-
-        // Since 1.5 a single track without transitions runs it.
-        await expectNothing(Video { VideoClip(url: clip) }.preset(preset).compositor { images, _ in images[0] })
-
-        let layered = Video {
-            VideoClip(url: clip)
-            VideoClip(url: clip).trimmed(to: 0...0.5).at(time: 0.25)
-        }.preset(preset).compositor { images, _ in images[0] }
-        await expectNothing(layered)
+        }.preset(preset).compositor { images, _ in images[0] })
     }
 
     @Test func differentShapeIsCropped() async throws {
@@ -217,35 +207,15 @@ struct DiagnoseTests {
         await expectNothing(Video { VideoClip(url: clip) }.preset(preset))
     }
 
-    @Test func filtersArePreRenderedOnlyNextToTransitions() async throws {
+    @Test func filtersAreNeverReportedPreRendered() async throws {
+        // kadr 1.4 reported `filterPreRender`; since 1.5 filters run in the compositor.
         let clip = try await movie(times: frames(fps: 30))
-        let chain = Video {
+        await expectNothing(Video { VideoClip(url: clip).filter(.mono) }.preset(preset))
+        await expectNothing(Video {
             VideoClip(url: clip).filter(.mono)
             Transition.dissolve(duration: 0.25)
             VideoClip(url: clip)
-        }.preset(preset)
-        let diagnostics = await chain.diagnose(onIOSSimulator: false)
-        #expect(kinds(diagnostics) == [.filterPreRender])
-        #expect(diagnostics.first?.severity == .info)
-        #expect(diagnostics.first?.fix == nil)
-
-        // Since 1.5 the compositor runs them everywhere else.
-        await expectNothing(Video { VideoClip(url: clip).filter(.mono) }.preset(preset))
-        await expectNothing(Video {
-            VideoClip(url: clip)
-            Track(at: 0.25) { VideoClip(url: clip).filter(.mono) }
         }.preset(preset))
-
-        // A Track with a transition is built on its own, on the transitions route.
-        let track = await Video {
-            VideoClip(url: clip)
-            Track(at: 0.25) {
-                VideoClip(url: clip).trimmed(to: 0...0.5).filter(.mono)
-                Transition.dissolve(duration: 0.1)
-                VideoClip(url: clip).trimmed(to: 0...0.5)
-            }
-        }.preset(preset).diagnose(onIOSSimulator: false)
-        #expect(track.map(\.clip?.path) == [[1, 0]])
     }
 
     // MARK: - Shape of the result
@@ -254,7 +224,7 @@ struct DiagnoseTests {
         let sixty = try await movie(times: frames(fps: 60))
         let clean = try await movie(times: frames(fps: 30))
         let video = Video {
-            VideoClip(url: clean).trimmed(to: 0...0.5).filter(.mono)     // [0] info: pre-rendered
+            VideoClip(url: clean).trimmed(to: 0...0.5)                   // [0]
             Transition.dissolve(duration: 0.1)                           // [1]
             VideoClip(url: sixty)                                        // [2] warning
             Track(at: 0.5) {
@@ -263,8 +233,8 @@ struct DiagnoseTests {
             }
         }.preset(preset)
         let diagnostics = await video.diagnose(onIOSSimulator: false)
-        #expect(kinds(diagnostics) == [.unreadableSource, .frameRateDowngrade, .filterPreRender])
-        #expect(diagnostics.map(\.clip?.path) == [[3, 1], [2], [0]])
+        #expect(kinds(diagnostics) == [.unreadableSource, .frameRateDowngrade])
+        #expect(diagnostics.map(\.clip?.path) == [[3, 1], [2]])
         #expect(diagnostics.first?.clip?.description == "\"b\" [3].clips[1]")
     }
 

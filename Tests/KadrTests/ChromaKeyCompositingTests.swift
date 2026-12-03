@@ -181,29 +181,4 @@ struct ChromaKeyCompositingTests {
         #expect(isClose(left, to: [0, 0, 255]), "keyed half should show the blue clip beneath, got \(left)")
         #expect(isClose(right, to: [255, 0, 0]), "subject half should stay red, got \(right)")
     }
-
-    /// Alpha costs encode time and file size, so only filters that can make
-    /// pixels transparent pay for it. Everything else keeps the H.264 path.
-    @Test func onlyTransparentFiltersPreRenderWithAlpha() async throws {
-        let subject = try await makeSubject()
-        defer { try? FileManager.default.removeItem(at: subject) }
-
-        let keyed = try await FilterProcessor.apply(filters: [.chromaKey(color: .green, threshold: 0.35)], to: subject)
-        let graded = try await FilterProcessor.apply(filters: [.brightness(0.1)], to: subject)
-        defer {
-            try? FileManager.default.removeItem(at: keyed)
-            try? FileManager.default.removeItem(at: graded)
-        }
-
-        #expect(try await hasAlpha(keyed))
-        #expect(try await !hasAlpha(graded))
-        #expect(graded.pathExtension == "mp4")
-    }
-
-    private func hasAlpha(_ url: URL) async throws -> Bool {
-        let track = try #require(try await AVURLAsset(url: url).loadTracks(withMediaType: .video).first)
-        let format = try #require(try await track.load(.formatDescriptions).first)
-        let value = CMFormatDescriptionGetExtension(format, extensionKey: kCMFormatDescriptionExtension_ContainsAlphaChannel)
-        return (value as? Bool) ?? false
-    }
 }

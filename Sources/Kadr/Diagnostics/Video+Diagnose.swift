@@ -42,15 +42,6 @@ extension Video {
             ))
         }
 
-        if multiInputCompositor != nil,
-           CompositionBuilder.route(for: clips, multiInputCompositor: multiInputCompositor) == .transitions {
-            report(Diagnostic(
-                kind: .ignoredCompositor, severity: .warning,
-                message: "compositor(_:) is set, but every clip plays on one track with transitions, so the engine never runs it.",
-                fix: "Put clips on a Track or place one with .at(time:), so the composition takes the multi-track path."
-            ))
-        }
-        let preRendered = Self.preRenderedPaths(in: clips.enumerated().map { ($0.element, [$0.offset]) })
 
         var sources: [URL: SourceFacts] = [:]
         var reported: Set<ReportKey> = []
@@ -67,14 +58,6 @@ extension Video {
                 for diagnostic in sourceDiagnostics(for: video, facts: facts, at: reference)
                 where reported.insert(ReportKey(url: video.url, kind: diagnostic.kind)).inserted {
                     report(diagnostic)
-                }
-                if LayerWork.isNeeded(for: video), preRendered.contains(path) {
-                    let what = video.filters.isEmpty ? "compositors" : video.compositors.isEmpty ? "filters" : "filters and compositors"
-                    report(Diagnostic(
-                        kind: .filterPreRender, severity: .info,
-                        message: "This clip's \(what) are rendered in a pass of their own before the export, which costs one extra encode.",
-                        clip: reference
-                    ))
                 }
             }
         }
@@ -93,39 +76,6 @@ extension Video {
     private struct ReportKey: Hashable {
         let url: URL
         let kind: Diagnostic.Kind
-    }
-
-    /// The paths of the clips whose filters and compositors `FilterProcessor`
-    /// pre-renders, following `CompositionBuilder`'s routing. Since 1.5 the compositor
-    /// runs them everywhere except in a sequence with transitions: a chain on the
-    /// transitions route, and a chain or Track the multi-track builder pre-renders by
-    /// building it separately.
-    static func preRenderedPaths(in items: [(clip: any Clip, path: [Int])]) -> Set<[Int]> {
-        let clips = items.map(\.clip)
-        let chained = items.filter { $0.clip.startTime == nil && !($0.clip is Track) }
-        func videoPaths(_ items: [(clip: any Clip, path: [Int])]) -> Set<[Int]> {
-            Set(items.filter { $0.clip is VideoClip }.map(\.path))
-        }
-        switch CompositionBuilder.route(for: clips, multiInputCompositor: nil) {
-        case .simple:
-            return []
-        case .transitions:
-            return videoPaths(chained)
-        case .multiTrack:
-            var paths: Set<[Int]> = []
-            if chained.contains(where: { $0.clip is Transition }) {
-                // Built separately; a chain that would route here again is drawn on the
-                // transitions route.
-                let inner = chained.count == items.count ? videoPaths(chained) : preRenderedPaths(in: chained)
-                paths.formUnion(inner)
-            }
-            for item in items {
-                guard let track = item.clip as? Track,
-                      track.clips.contains(where: { $0 is Transition || $0 is Track }) else { continue }
-                paths.formUnion(preRenderedPaths(in: track.clips.enumerated().map { ($0.element, item.path + [$0.offset]) }))
-            }
-            return paths
-        }
     }
 
     /// Every clip that isn't a ``Transition`` or a ``Track``, with its builder path,

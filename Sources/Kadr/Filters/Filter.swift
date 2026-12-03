@@ -78,7 +78,7 @@ public enum Filter: Sendable, Equatable {
     /// scalar: `intensity`. Added in v0.8.4.
     case glow(intensity: Double = 1.0)
 
-    /// The underlying CIFilter name. Internal — used by ``FilterProcessor``.
+    /// The underlying CIFilter name. Internal — used by `apply(to:)`.
     /// Whether this filter can make pixels transparent. The filter pre-render
     /// keeps an alpha channel only for these, because an alpha-capable encode is
     /// slower and larger than H.264.
