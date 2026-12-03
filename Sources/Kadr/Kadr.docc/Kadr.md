@@ -104,6 +104,8 @@ let url = try await Video {
 - ``TextStroke``
 - ``TextShadow``
 - ``StickerOverlay``
+- ``OverlayRenderable``
+- ``OverlayFrameSource``
 
 ### Text Animation
 

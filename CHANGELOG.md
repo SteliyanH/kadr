@@ -23,6 +23,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   drawn per frame by a `ClipFrameSource`. It's placed like any clip and takes
   transforms, start times, Tracks and transitions.
 - **`diagnose()` reports `unsupportedClip`**: a clip type kadr can't render.
+- **`OverlayRenderable`**: an overlay drawn per frame by code, placed like any
+  overlay. It's drawn in the compositor, so it shows in previews, works with a
+  bitrate, and exports on the iOS Simulator. Until 1.6 it's drawn below the
+  built-in overlays.
+- **`diagnose()` reports `unsupportedOverlay`**, and no longer reports
+  `overlaysOnSimulator` for renderable overlays alone.
 - **Effect identity**: `EffectTypeID` and `IdentifiedEffect`, an effect that can
   be saved because it names its type and is `Codable`.
 - **`CropEffect` and `MaskEffect`**: `VideoClip.crop(at:size:anchor:)` and
@@ -33,6 +39,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Changed
 
+- **An overlay kadr can't draw throws** `KadrError.unsupportedFormat`, instead
+  of being drawn as nothing.
 - **A clip kadr can't render throws** `KadrError.unsupportedFormat` on export,
   preview and thumbnails, instead of being silently left out while still
   counting towards `Video.duration`.

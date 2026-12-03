@@ -154,6 +154,10 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
         if let effects = instruction?.videoEffects {
             output = effects.apply(to: output, at: request.compositionTime, renderSize: renderContext.size)
         }
+        // Overlays drawn by code, over everything.
+        for overlay in instruction?.overlays ?? [] {
+            output = overlay.draw(over: output, at: request.compositionTime, renderSize: renderContext.size)
+        }
 
         // Render the result CIImage into a fresh CVPixelBuffer from the render pool.
         guard let outputBuffer = renderContext.newPixelBuffer() else {
@@ -229,6 +233,9 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
     /// video. Added in 1.5.
     var trackEffects: [CMPersistentTrackID: GroupEffects] = [:]
     var videoEffects: GroupEffects?
+
+    /// Overlays drawn by code, last, in the order they were added. Added in 1.5.
+    var overlays: [PreparedOverlay] = []
 
     /// The custom transition this instruction draws, if it's one. Added in 1.5.
     var customTransition: CustomTransitionWork?
