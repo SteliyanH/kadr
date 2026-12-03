@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   code, from the outgoing and incoming frames and how far through it is. Put an
   `EffectTransition` between two clips; it's placed and timed like a dissolve.
   `Transition` stays as it is.
+- **`RenderableClip`**: a clip whose frames come from code, prepared once and
+  drawn per frame by a `ClipFrameSource`. It's placed like any clip and takes
+  transforms, start times, Tracks and transitions.
+- **`diagnose()` reports `unsupportedClip`**: a clip type kadr can't render.
 - **Effect identity**: `EffectTypeID` and `IdentifiedEffect`, an effect that can
   be saved because it names its type and is `Codable`.
 - **`CropEffect` and `MaskEffect`**: `VideoClip.crop(at:size:anchor:)` and
@@ -28,6 +32,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - `Position`, `Size` and `Anchor` are `Codable`.
 
 ### Changed
+
+- **A clip kadr can't render throws** `KadrError.unsupportedFormat` on export,
+  preview and thumbnails, instead of being silently left out while still
+  counting towards `Video.duration`.
 
 - **Clip filters and compositors run per frame in kadr's compositor**, instead
   of being pre-rendered: a filtered clip no longer costs a re-encode of its

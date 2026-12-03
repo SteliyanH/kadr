@@ -46,6 +46,14 @@ extension Video {
         var sources: [URL: SourceFacts] = [:]
         var reported: Set<ReportKey> = []
         for (clip, path) in Self.mediaClips(in: clips) {
+            if !(clip is VideoClip || clip is ImageClip || clip is TitleSequence || clip is any RenderableClip) {
+                report(Diagnostic(
+                    kind: .unsupportedClip, severity: .error,
+                    message: "\(type(of: clip)) isn't a clip kadr can render, so the export will throw.",
+                    fix: "Conform it to RenderableClip to draw its frames, or use VideoClip, ImageClip or TitleSequence.",
+                    clip: ClipReference(id: clip.clipID, path: path)
+                ))
+            }
             if let video = clip as? VideoClip {
                 let reference = ClipReference(id: video.clipID, path: path)
                 let facts: SourceFacts
