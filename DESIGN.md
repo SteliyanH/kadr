@@ -1353,9 +1353,9 @@ covered by the existing `SimulatorOverlayExportTests` conditions.
 - `ignoredCompositor` asks `CompositionBuilder.usesMultiTrackPath(_:)`, which `build`
   now uses too, so the check and the engine can't disagree.
 
-## v1.4 — Open engine
+## v1.5 — Open engine
 
-**Status:** RFC. No code yet.
+**Status:** RFC. No code yet. Written for 1.4; retargeted to 1.5 after 1.4.0 shipped `Video.diagnose()`.
 
 ### Motivation
 
@@ -1398,11 +1398,11 @@ Whatever Pro needs, everyone gets.
 
 ### Non-goals
 
-- **Colour management, 10-bit and HDR export.** These are 1.5, and this design must not block them. The compositor
-  stays 8-bit BGRA in 1.4.
-- **Moving built-in overlays (text, image, sticker) into the compositor.** Also 1.5.
-- **Declaring the protocols stable.** That happens at 1.5, once Pro has used them. Until then they evolve only
-  additively (see Evolution below), so 1.4 → 1.5 breaks nobody.
+- **Colour management, 10-bit and HDR export.** These are 1.6, and this design must not block them. The compositor
+  stays 8-bit BGRA in 1.5.
+- **Moving built-in overlays (text, image, sticker) into the compositor.** Also 1.6.
+- **Declaring the protocols stable.** That happens at 1.6, once Pro has used them. Until then they evolve only
+  additively (see Evolution below), so 1.5 → 1.6 breaks nobody.
 
 ### The compositor path
 
@@ -1410,7 +1410,7 @@ Every goal above needs the same thing: frames passing through kadr's own `AVVide
 information to run per-clip code. Today `KadrVideoCompositor` gets only the multi-input compositor and track
 content ranges. Per-clip transform and opacity are baked into AVFoundation layer instructions and read back.
 
-1.4 adds a **fourth build path, the compositor path**. `CompositionBuilder.build` takes it when the composition
+1.5 adds a **fourth build path, the compositor path**. `CompositionBuilder.build` takes it when the composition
 needs anything the built-in compositor can't do:
 
 - any clip with an effect, a filter or a `Compositor`;
@@ -1446,7 +1446,7 @@ On the compositor path:
   the preparation context. Today it's a `CIContext()` per compositor instance.
 
 Preview runs the same compositor, so effects, renderable clips and renderable overlays show in an `AVPlayer` as
-well as in the exported file. Built-in overlays still don't show in preview until 1.5.
+well as in the exported file. Built-in overlays still don't show in preview until 1.6.
 
 ### API
 
@@ -1573,7 +1573,7 @@ public protocol OverlayFrameSource: Sendable {
 ```
 
 - Drawn in the compositor, so it **shows in preview** and isn't affected by the Simulator's Core Animation crash.
-- In 1.4 renderable overlays draw **below** the built-in ones, which are still Core Animation. 1.5 moves the
+- In 1.5 renderable overlays draw **below** the built-in ones, which are still Core Animation. 1.6 moves the
   built-ins into the compositor and then follows declaration order.
 - An unknown `Overlay` that isn't renderable **throws**, as an unknown clip does.
 
@@ -1601,14 +1601,14 @@ public enum AudioFile { public static func inspect(_ url: URL) async throws -> A
 
 ### Evolution
 
-The protocols are new in 1.4 and declared stable in 1.5. Between the two they change **only additively**: new
+The protocols are new in 1.5 and declared stable in 1.6. Between the two they change **only additively**: new
 fields on the context and setup structs, and new requirements that have default implementations. That's
 what the context structs are for. Anything that can't be done additively is found by the validation spike,
-before 1.4 ships.
+before 1.5 ships.
 
 ### Validation
 
-Before 1.4 is released, a throwaway package **outside this repository** builds four things against the public
+Before 1.5 is released, a throwaway package **outside this repository** builds five things against the public
 API only:
 
 - a film-grain `VideoEffect` that uses the shared `MTLDevice`;
@@ -1619,7 +1619,7 @@ API only:
 
 If any of them needs `@testable` or internal access, the extension point isn't done.
 
-### Order of work within 1.4
+### Order of work within 1.5
 
 1. **The compositor path**, with filters, legacy compositors, built-in transitions and the multi-input compositor
    on it. It must pass every existing filter, transition and compositor test on the new path, plus pixel
@@ -1642,7 +1642,7 @@ Each step is its own PR and ships nothing public until it's tested. Steps 1 and 
 3. **Legacy `Compositor` context on the new path:** composition time and canvas size, as documented. Today a
    pre-rendered compositor gets source time and source size. Proposed: as documented, called out in the
    CHANGELOG.
-4. **Renderable overlays below built-in overlays** until 1.5. Proposed: accept it and document it.
+4. **Renderable overlays below built-in overlays** until 1.6. Proposed: accept it and document it.
 5. **Two-phase effects** (`prepare` returns a renderer) rather than one protocol with a `prepare()` that mutates
    state. Proposed: two-phase. It keeps renderers immutable and `Sendable`, and lets one effect value serve many
    clips.
