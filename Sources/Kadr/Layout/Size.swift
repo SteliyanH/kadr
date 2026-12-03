@@ -12,7 +12,7 @@ import CoreGraphics
 ///                                               // largest size that fits in 40%×40%
 ///                                               // while preserving the source aspect
 /// ```
-public indirect enum Size: Sendable, Equatable {
+public indirect enum Size: Sendable, Equatable, Codable {
     /// Resolution-independent size. `0...1` in each axis (width / render width, height / render height).
     case normalized(width: Double, height: Double)
 
