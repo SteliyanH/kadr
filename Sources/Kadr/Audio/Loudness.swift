@@ -142,10 +142,10 @@ struct LoudnessMeter {
     init(sampleRate: Double, channels: Int) {
         self.sampleRate = sampleRate
         self.channels = channels
-        self.weights = (0..<channels).map { channel in
-            guard channels == 6 else { return 1 }
-            return [1, 1, 1, 0, 1.41, 1.41][channel]
-        }
+        // BS.1770 channel weights. Spelled out with types: an untyped literal in a
+        // closure here took older compilers longer than they allow to type-check.
+        let surround: [Double] = [1, 1, 1, 0, 1.41, 1.41]   // L, R, C, LFE, Ls, Rs
+        self.weights = channels == 6 ? surround : [Double](repeating: 1, count: channels)
         self.stepLength = max(1, Int((sampleRate * 0.1).rounded()))
         let (shelf, highPass) = Loudness.kWeighting(sampleRate: sampleRate)
         self.filters = (0..<channels).map { _ in
@@ -191,8 +191,13 @@ struct LoudnessMeter {
             return LoudnessMeasurement(integratedLUFS: lufs, isSilent: !lufs.isFinite)
         }
         let blockLength = Double(4 * stepLength)
-        let blocks = (0...(steps.count - 4)).map { k in
-            (steps[k] + steps[k + 1] + steps[k + 2] + steps[k + 3]) / blockLength
+        // Typed and split: a four-term sum in an untyped closure took older compilers
+        // (CI's oldest Xcode 26) longer than they allow to type-check.
+        var blocks: [Double] = []
+        blocks.reserveCapacity(steps.count - 3)
+        for k in 0...(steps.count - 4) {
+            let sum: Double = steps[k] + steps[k + 1] + steps[k + 2] + steps[k + 3]
+            blocks.append(sum / blockLength)
         }
         // Absolute gate: blocks quieter than −70 LUFS never count.
         let absolute = blocks.filter { Loudness.loudness(ofPower: $0) > -70 }
