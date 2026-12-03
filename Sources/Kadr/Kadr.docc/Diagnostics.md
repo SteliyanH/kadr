@@ -41,9 +41,9 @@ read is itself a diagnostic.
 | ``Diagnostic/Kind/frameRateDowngrade`` | warning | A source shows more frames a second than the preset exports, after speed: a 60 fps clip at `.speed(0.5)` fits a 30 fps export |
 | ``Diagnostic/Kind/variableFrameRate`` | warning | A source's frames aren't evenly spaced, as a phone records in low light |
 | ``Diagnostic/Kind/hdrToSDR`` | warning | A source is HDR (HLG or PQ). kadr exports SDR, so it's converted. |
-| ``Diagnostic/Kind/ignoredCompositor`` | warning | ``Video/compositor(_:)-(MultiInputCompositor)`` is set, but every clip plays on one track, so it never runs |
+| ``Diagnostic/Kind/ignoredCompositor`` | warning | ``Video/compositor(_:)-(MultiInputCompositor)`` is set, but every clip plays on one track with transitions, so it never runs |
 | ``Diagnostic/Kind/aspectFillCrop`` | info | A source's shape differs from the preset's by more than 10%, so filling the frame crops it. Not reported for a clip with a transform. |
-| ``Diagnostic/Kind/filterPreRender`` | info | A clip's filters or compositors cost an extra encode |
+| ``Diagnostic/Kind/filterPreRender`` | info | A clip's filters or compositors cost an extra encode, which since 1.5 happens only in a sequence with transitions |
 
 A source used by several clips is reported once per check, at the first clip that uses
 it.

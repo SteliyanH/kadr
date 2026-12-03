@@ -40,7 +40,12 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
 
     private var renderContext: AVVideoCompositionRenderContext?
     private var shouldCancelAllRequests = false
-    private let ciContext = CIContext()
+    /// No working colour space: filters see the decoded, gamma-encoded values, as they
+    /// did in `FilterProcessor`'s pre-render pass and as AVFoundation's own compositor
+    /// blends them. `CIColorCube` filters (`LUT`, `ChromaKey`) are defined on encoded
+    /// values, so in a linear working space they shift colours, and a chroma key leaves
+    /// a fifth of a green screen behind. Colour management is planned for 1.6.
+    private let ciContext = CIContext(options: [.workingColorSpace: NSNull()])
 
     /// Output color space for `ciContext.render(...)`. Hoisted out of the per-frame
     /// path (v0.13): `CGColorSpaceCreateDeviceRGB()` returns the same device-RGB space
@@ -116,7 +121,11 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
                 continue
             }
             guard let pixelBuffer = request.sourceFrame(byTrackID: trackID) else { continue }
-            let image = CIImage(cvPixelBuffer: pixelBuffer)
+            var image = CIImage(cvPixelBuffer: pixelBuffer)
+            // The clip's filters and compositors, on the frame as stored, before it's placed.
+            if let work = instruction?.layerWork[trackID]?.first(where: { $0.range.containsTime(request.compositionTime) }) {
+                image = work.apply(to: image, at: request.compositionTime, renderSize: renderContext.size)
+            }
             if let geometry = instruction.flatMap({ geometry(for: trackID, in: $0) }) {
                 images.append(geometry.place(image, at: request.compositionTime, renderSize: renderContext.size))
             } else {
@@ -196,6 +205,10 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
     /// contributing instead of repeating its last frame. Tracks without an entry are
     /// always included.
     var contentRanges: [CMPersistentTrackID: CMTimeRange] = [:]
+
+    /// Per-track filters and compositors to run on a clip's frames before they're
+    /// placed, by the composition time each clip occupies. Added in 1.5.
+    var layerWork: [CMPersistentTrackID: [LayerWork]] = [:]
 
     /// Track IDs whose source frames the custom compositor needs at request time.
     /// Backing storage for the read-only base-class `requiredSourceTrackIDs` property;
