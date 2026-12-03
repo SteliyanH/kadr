@@ -10,14 +10,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 - **Clip filters and compositors run per frame in kadr's compositor**, instead
   of being pre-rendered: a filtered clip no longer costs a re-encode of its
-  whole source file, for preview and thumbnails as well as export. The
-  exception is a clip in a sequence with transitions, which is still
-  pre-rendered until transitions are drawn in the compositor too.
-  `diagnose()`'s `filterPreRender` now appears only for those clips.
-- **A `Video` compositor runs on a single track.** `Video.compositor(_:)` was
-  ignored unless the composition had parallel tracks; now it's ignored only
-  for a single track with transitions, which `diagnose()` still reports as
-  `ignoredCompositor`.
+  whole source file, for preview and thumbnails as well as export. Exporting
+  a filtered clip takes half the time it did. A chain with transitions and
+  filters is drawn by the compositor too, transitions included.
+- **A `Video` compositor runs on every composition.** `Video.compositor(_:)`
+  was ignored unless the composition had parallel tracks.
+- **`diagnose()` no longer reports `filterPreRender` or `ignoredCompositor`**,
+  because neither can happen any more. The kinds stay, so code that matches
+  on them still compiles.
 - **A clip `Compositor` gets the composition time and the size of the video's
   frame** in its `CompositorContext`, as its documentation says. The
   pre-render pass gave it the source time and the source's size.

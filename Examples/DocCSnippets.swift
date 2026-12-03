@@ -264,7 +264,7 @@ func doccSnippet_Diagnostics_1() async throws {
     _ = video
 }
 
-// Kadr.docc/Diagnostics.md:56
+// Kadr.docc/Diagnostics.md:58
 func doccSnippet_Diagnostics_2() async throws {
     let diagnostics = await video.diagnose()
     if let worst = diagnostics.first, worst.severity == .error {

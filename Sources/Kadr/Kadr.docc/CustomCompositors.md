@@ -98,9 +98,8 @@ one-minute one. Build tables and images once at construction, and prefer
 
 Filters run first, then compositors, in declaration order. Both run per frame in
 kadr's compositor, on the frame upright at the source's size, before the clip is
-scaled into the video's frame. They cost no extra encode, except in a sequence
-with transitions, where the clip is pre-rendered once with both (until 1.5 every
-clip with filters or compositors was).
+scaled into the video's frame. They cost no extra encode. (Until 1.5 every clip
+with filters or compositors was pre-rendered to an intermediate file.)
 
 A compositor's ``CompositorContext`` has the composition time and the size of the
 video's frame. Before 1.5 it had the source time and the source's size.

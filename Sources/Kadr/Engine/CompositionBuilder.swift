@@ -26,9 +26,10 @@ internal enum CompositionBuilder {
     enum Route: Equatable {
         /// One track, the built-in compositor.
         case simple
-        /// A chain with transitions, the built-in compositor. Clip filters and
-        /// compositors are pre-rendered by `FilterProcessor` on this path.
-        case transitions
+        /// A chain with transitions, on two alternating tracks. With `inCompositor`,
+        /// `KadrVideoCompositor` draws every frame, transitions included, and runs the
+        /// clips' filters and compositors and the video's ``MultiInputCompositor``.
+        case transitions(inCompositor: Bool)
         /// A track per piece. With `inCompositor`, `KadrVideoCompositor` draws every
         /// frame: it runs the clips' filters and compositors (no pre-render) and the
         /// video's ``MultiInputCompositor``.
@@ -38,26 +39,26 @@ internal enum CompositionBuilder {
     /// The route `build` takes. `Video.diagnose()` asks the same question.
     ///
     /// Since 1.5 a composition with clip filters or compositors, or with a
-    /// ``MultiInputCompositor``, takes the multi-track route with the compositor even
-    /// when it has one track, so the filters cost no pre-render and the compositor
-    /// runs. A chain with transitions still takes the transitions route, until
-    /// transitions are drawn in the compositor too.
+    /// ``MultiInputCompositor``, is drawn by `KadrVideoCompositor`: on the multi-track
+    /// route, or on the transitions route for a chain with transitions. Filters cost no
+    /// pre-render, and the compositor runs whatever the shape of the composition.
     static func route(for clips: [any Clip], multiInputCompositor: (any MultiInputCompositor)?) -> Route {
         let compositorWork = multiInputCompositor != nil || hasDirectLayerWork(clips)
         if usesMultiTrackPath(clips) { return .multiTrack(inCompositor: compositorWork) }
-        if clips.contains(where: { $0 is Transition }) { return .transitions }
+        if clips.contains(where: { $0 is Transition }) { return .transitions(inCompositor: compositorWork) }
         return compositorWork ? .multiTrack(inCompositor: true) : .simple
     }
 
-    /// Whether a clip the multi-track builder inserts itself, rather than inside a
-    /// pre-rendered piece, has filters or compositors.
+    /// Whether a clip this build inserts itself, rather than inside a piece it
+    /// pre-renders by building it separately, has filters or compositors.
     ///
-    /// The builder pre-renders a chain that has transitions, and a Track that has
-    /// transitions or Tracks, by building it separately; those clips are that build's
-    /// business. Everything else it inserts directly.
+    /// On the multi-track route a chain with transitions, and a Track with transitions
+    /// or Tracks, are built separately; those clips are that build's business. On the
+    /// transitions route every clip is inserted directly.
     static func hasDirectLayerWork(_ clips: [any Clip]) -> Bool {
         let chained = clips.filter { $0.startTime == nil && !($0 is Track) }
-        var direct = chained.contains { $0 is Transition } ? [] : chained
+        let separately = usesMultiTrackPath(clips) && chained.contains { $0 is Transition }
+        var direct = separately ? [] : chained
         direct += clips.filter { $0.startTime != nil && !($0 is Track) }
         for case let track as Track in clips where !track.clips.contains(where: { $0 is Transition || $0 is Track }) {
             direct += track.clips
@@ -91,8 +92,12 @@ internal enum CompositionBuilder {
                 compositorWindow: compositorWindow,
                 runsInCompositor: inCompositor
             )
-        case .transitions:
-            result = try await buildWithTransitions(clips: clips, audioTracks: audioTracks, preset: preset, cropRect: cropRect)
+        case .transitions(let inCompositor):
+            result = try await buildWithTransitions(
+                clips: clips, audioTracks: audioTracks, preset: preset, cropRect: cropRect,
+                multiInputCompositor: multiInputCompositor, compositorWindow: compositorWindow,
+                runsInCompositor: inCompositor
+            )
         case .simple:
             result = try await buildSimple(clips: clips, audioTracks: audioTracks, preset: preset, cropRect: cropRect)
         }
@@ -248,8 +253,7 @@ internal enum CompositionBuilder {
                         audioTrack: compositionAudioTrack,
                         at: &insertion,
                         preset: preset,
-                        volumes: &clipVolumes,
-                        preRendersEffects: !runsInCompositor
+                        volumes: &clipVolumes
                     )
                     recordWork(clip, on: mainTrack, from: beforeIP, to: insertion)
                     if contributesAudio {
@@ -293,8 +297,7 @@ internal enum CompositionBuilder {
             if let track = clip as? Track {
                 if track.clips.contains(where: { $0 is Transition || $0 is Track }) {
                     // Track contains transitions or nested Tracks — recursive composition.
-                    // Pre-render the Track's content to a temp .mp4 (mirrors FilterProcessor's
-                    // pre-render pattern), then insert that file as a single piece on the
+                    // Pre-render the Track's content to a temp .mp4, then insert that file as a single piece on the
                     // parallel track. The pre-render captures both video and audio, so the
                     // insertion preserves clip audio without extra plumbing.
                     let preRenderedURL = try await preRenderTrackToTempFile(
@@ -333,8 +336,7 @@ internal enum CompositionBuilder {
                             audioTrack: compositionAudioTrack,
                             at: &insertion,
                             preset: preset,
-                            volumes: &clipVolumes,
-                            preRendersEffects: !runsInCompositor
+                            volumes: &clipVolumes
                         )
                         recordWork(innerClip, on: parallelTrack, from: beforeIP, to: insertion)
                         if contributesAudio {
@@ -365,8 +367,7 @@ internal enum CompositionBuilder {
                     audioTrack: compositionAudioTrack,
                     at: &insertion,
                     preset: preset,
-                    volumes: &clipVolumes,
-                    preRendersEffects: !runsInCompositor
+                    volumes: &clipVolumes
                 )
                 recordWork(clip, on: parallelTrack, from: beforeIP, to: insertion)
                 if contributesAudio {
@@ -422,20 +423,7 @@ internal enum CompositionBuilder {
         let instruction: AVMutableVideoCompositionInstruction
         if multiInputCompositor != nil || runsInCompositor {
             let kadrInstruction = KadrVideoCompositionInstruction()
-            // Each clip's work needs its source's orientation and the composition's
-            // time mapping, both known only now that everything is inserted.
-            kadrInstruction.layerWork = layerWork.reduce(into: [:]) { result, entry in
-                let (trackID, works) = entry
-                let segments = videoTracks.first { $0.trackID == trackID }?.segments ?? []
-                result[trackID] = works.map { work in
-                    var work = work
-                    work.orientation = orientations.orientation(for: trackID, at: work.range.start)
-                    work.timeMappings = segments
-                        .filter { !$0.isEmpty && !$0.timeMapping.target.intersection(work.range).isEmpty }
-                        .map(\.timeMapping)
-                    return work
-                }
-            }
+            kadrInstruction.layerWork = resolved(layerWork, tracks: videoTracks, orientations: orientations)
             kadrInstruction.multiInputCompositor = multiInputCompositor
             kadrInstruction.compositorWindow = compositorWindow
             // Custom compositor needs to know which track IDs to pull source frames from,
@@ -485,6 +473,27 @@ internal enum CompositionBuilder {
         return CompositionResult(composition: composition, audioMix: audioMix, videoComposition: videoComposition)
     }
 
+    /// Layer work completed with what's known only once every clip is inserted: each
+    /// clip's source orientation and the composition's time mapping for it.
+    private static func resolved(
+        _ layerWork: [CMPersistentTrackID: [LayerWork]],
+        tracks: [AVMutableCompositionTrack],
+        orientations: OrientationSchedule
+    ) -> [CMPersistentTrackID: [LayerWork]] {
+        layerWork.reduce(into: [:]) { result, entry in
+            let (trackID, works) = entry
+            let segments = tracks.first { $0.trackID == trackID }?.segments ?? []
+            result[trackID] = works.map { work in
+                var work = work
+                work.orientation = orientations.orientation(for: trackID, at: work.range.start)
+                work.timeMappings = segments
+                    .filter { !$0.isEmpty && !$0.timeMapping.target.intersection(work.range).isEmpty }
+                    .map(\.timeMapping)
+                return work
+            }
+        }
+    }
+
     /// Pre-render a Track's inner content (which may contain transitions and / or nested
     /// Tracks) to a temporary `.mp4` file. The Track is recursively built via the same
     /// `CompositionBuilder.build` dispatch — a Track's clips form a self-contained
@@ -492,8 +501,7 @@ internal enum CompositionBuilder {
     /// handle whatever the inner content needs.
     ///
     /// The returned URL is later loaded as a single ``VideoClip`` on the parent's
-    /// parallel video track, matching how `FilterProcessor` handles its pre-render
-    /// pass. Temp files are left in `FileManager.temporaryDirectory` for the system
+    /// parallel video track. Temp files are left in `FileManager.temporaryDirectory` for the system
     /// to reap — same convention as the rest of the engine.
     private static func preRenderTrackToTempFile(
         _ track: Track,
@@ -631,11 +639,10 @@ internal enum CompositionBuilder {
         audioTrack: AVMutableCompositionTrack?,
         at insertionPoint: inout CMTime,
         preset: Preset,
-        volumes: inout [ClipVolume],
-        preRendersEffects: Bool = true
+        volumes: inout [ClipVolume]
     ) async throws -> Bool {
         if let videoClip = clip as? VideoClip {
-            let placed = try await insertVideoClip(videoClip, videoTrack: videoTrack, audioTrack: audioTrack, at: &insertionPoint, preset: preset, preRendersEffects: preRendersEffects)
+            let placed = try await insertVideoClip(videoClip, videoTrack: videoTrack, audioTrack: audioTrack, at: &insertionPoint, preset: preset)
             if let placed { volumes.append(placed) }
             return !videoClip.isMuted || videoClip.replacementAudioURL != nil
         }
@@ -753,8 +760,12 @@ internal enum CompositionBuilder {
         clips: [any Clip],
         audioTracks: [AudioTrack],
         preset: Preset,
-        cropRect: CGRect? = nil
+        cropRect: CGRect? = nil,
+        multiInputCompositor: (any MultiInputCompositor)? = nil,
+        compositorWindow: CMTimeRange? = nil,
+        runsInCompositor: Bool = false
     ) async throws -> CompositionResult {
+        var layerWork: [CMPersistentTrackID: [LayerWork]] = [:]
         // 1. Plan: walk clips, validate, produce media items + transition-after links
         let plan = try planTransitions(clips: clips)
 
@@ -794,6 +805,11 @@ internal enum CompositionBuilder {
                 let placed = try await insertVideoClip(videoClip, videoTrack: videoTrack, audioTrack: audioTrack, at: &insertionPoint, preset: preset)
                 if let placed { clipVolumes.append(placed) }
                 contributesAudio = !videoClip.isMuted || videoClip.replacementAudioURL != nil
+                if runsInCompositor, LayerWork.isNeeded(for: videoClip) {
+                    layerWork[videoTrack.trackID, default: []].append(
+                        LayerWork(range: CMTimeRange(start: startTime, end: insertionPoint), clip: videoClip)
+                    )
+                }
             } else if let imageClip = item.clip as? ImageClip {
                 try await insertImageClip(imageClip, videoTrack: videoTrack, audioTrack: audioTrack, at: &insertionPoint, preset: preset)
                 contributesAudio = imageClip.audioURL != nil
@@ -828,6 +844,14 @@ internal enum CompositionBuilder {
             totalDuration: totalDuration,
             cropRect: cropRect
         )
+        if runsInCompositor {
+            drawInCompositor(
+                videoComposition,
+                multiInputCompositor: multiInputCompositor,
+                compositorWindow: compositorWindow,
+                layerWork: resolved(layerWork, tracks: videoTracks, orientations: orientations)
+            )
+        }
 
         // 5. Audio crossfade ramps for clip audio on alternating tracks
         var audioMixParameters = buildClipAudioCrossfadeParams(
@@ -954,6 +978,32 @@ internal enum CompositionBuilder {
     }
 
     // MARK: - VideoComposition builder for the transition path
+
+    /// Hands a transitions-route composition to `KadrVideoCompositor`. Each built-in
+    /// instruction becomes a `KadrVideoCompositionInstruction` with the same layer
+    /// instructions, whose opacity and transform ramps the compositor reads back
+    /// through `LayerGeometry`, so a dissolve, fade or slide is drawn as before, and the
+    /// clips' filters and compositors and the video's compositor run per frame.
+    private static func drawInCompositor(
+        _ videoComposition: AVMutableVideoComposition,
+        multiInputCompositor: (any MultiInputCompositor)?,
+        compositorWindow: CMTimeRange?,
+        layerWork: [CMPersistentTrackID: [LayerWork]]
+    ) {
+        videoComposition.instructions = videoComposition.instructions.map { plain in
+            let instruction = KadrVideoCompositionInstruction()
+            instruction.timeRange = plain.timeRange
+            instruction.layerInstructions = (plain as? AVVideoCompositionInstruction)?.layerInstructions ?? []
+            instruction.multiInputCompositor = multiInputCompositor
+            instruction.compositorWindow = compositorWindow
+            instruction.layerWork = layerWork
+            // Layer instructions list the top layer first; the compositor takes its
+            // inputs bottom first.
+            instruction.setRequiredSourceTrackIDs(instruction.layerInstructions.reversed().map(\.trackID))
+            return instruction
+        }
+        videoComposition.customVideoCompositorClass = KadrVideoCompositor.self
+    }
 
     private static func buildVideoComposition(
         placements: [Placement],
@@ -1672,8 +1722,7 @@ internal enum CompositionBuilder {
         videoTrack: AVMutableCompositionTrack,
         audioTrack: AVMutableCompositionTrack?,
         at insertionPoint: inout CMTime,
-        preset: Preset,
-        preRendersEffects: Bool = true
+        preset: Preset
     ) async throws -> ClipVolume? {
         var assetURL = clip.url
 
@@ -1681,20 +1730,9 @@ internal enum CompositionBuilder {
             assetURL = try await ReverseProcessor.reverse(videoAt: assetURL)
         }
 
-        // Filters and compositors pre-render to a temporary file before composition.
-        // Order: reverse first (so filters/compositors operate on the reversed frames),
-        // then filters, then compositors. Filters and compositors run in the same
-        // applyingCIFiltersWithHandler pass — one extra encode/decode total.
-        // Not when the compositor runs them instead (`preRendersEffects == false`).
-        if preRendersEffects, LayerWork.isNeeded(for: clip) {
-            assetURL = try await FilterProcessor.apply(
-                filters: clip.filters,
-                filterAnimations: clip.filterAnimations,
-                trimStart: clip.trimRange?.start ?? .zero,
-                compositors: clip.compositors,
-                to: assetURL
-            )
-        }
+        // Filters and compositors are not applied here: since 1.5 every route that
+        // inserts a clip with them draws in `KadrVideoCompositor`, which runs them per
+        // frame (`LayerWork`). Reversal stays a pre-render, so they see reversed frames.
 
         let asset = AVURLAsset(url: assetURL)
         let assetDuration = try await asset.load(.duration)

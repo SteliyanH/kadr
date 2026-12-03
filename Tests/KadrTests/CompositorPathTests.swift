@@ -9,7 +9,8 @@ import CoreImage
 /// instead of being pre-rendered to an intermediate file, and a ``MultiInputCompositor``
 /// runs on a single track. The visual results are covered by the filter, crop, mask
 /// and chroma-key suites, which now go through this path; this suite covers what is
-/// new: that the pre-render is gone, where it remains, orientation and the context.
+/// new: that every route draws in the compositor, transitions included, orientation
+/// and the context.
 @Suite(.serialized)
 struct CompositorPathTests {
 
@@ -99,26 +100,58 @@ struct CompositorPathTests {
 
     // MARK: - No pre-render
 
-    #if DEBUG
-    @Test func aFilteredClipIsNotPreRendered() async throws {
+    /// Every route that inserts a clip with filters draws in the compositor, which runs
+    /// them. (`FilterProcessor`, the pre-render, is gone.)
+    @Test func everyRouteWithFiltersDrawsInTheCompositor() async throws {
         let source = try await clip()
-        let before = FilterProcessor.preRenderCount
-        let url = try await export(Video { VideoClip(url: source).filter(.saturation(0)).compositor(MarkTopLeft()) }.preset(landscape))
-        #expect(FilterProcessor.preRenderCount == before)
-        #expect(try await colour(in: url, x: 8, y: 8) == .white)
+        let filtered = VideoClip(url: source).filter(.mono)
+        for clips: [any Clip] in [
+            [filtered],
+            [filtered, Transition.dissolve(duration: 0.25), VideoClip(url: source)],
+            [VideoClip(url: source), filtered.at(time: 0.25)],
+        ] {
+            let result = try await CompositionBuilder.build(from: clips, audioTracks: [], preset: landscape)
+            let composition = try #require(result.videoComposition)
+            #expect(composition.customVideoCompositorClass == KadrVideoCompositor.self)
+            let instructions = composition.instructions.compactMap { $0 as? KadrVideoCompositionInstruction }
+            #expect(instructions.count == composition.instructions.count)
+            #expect(instructions.contains { !$0.layerWork.isEmpty })
+        }
     }
 
-    @Test func aFilteredClipNextToATransitionStillIs() async throws {
+    @Test func aFilteredClipNextToATransitionIsDrawnWithItsWork() async throws {
         let source = try await clip()
-        let before = FilterProcessor.preRenderCount
-        _ = try await export(Video {
-            VideoClip(url: source).filter(.mono)
+        let url = try await export(Video {
+            VideoClip(url: source).compositor(MarkTopLeft())
             Transition.dissolve(duration: 0.25)
             VideoClip(url: source)
         }.preset(landscape))
-        #expect(FilterProcessor.preRenderCount == before + 1)
+        #expect(try await colour(in: url, x: 8, y: 8) == .white)
+        #expect(try await colour(in: url, x: 100, y: 32) == .blue)
     }
-    #endif
+
+    /// A dissolve drawn by the compositor still dissolves: half way, both clips show.
+    @Test func aDissolveIsDrawnByTheCompositor() async throws {
+        let source = try await clip()
+        let url = try await export(Video {
+            VideoClip(url: source).filter(.saturation(1))       // engages the compositor, changes nothing
+            Transition.dissolve(duration: 1)
+            VideoClip(url: source).compositor(MarkTopLeft())
+        }.preset(landscape))
+        // The dissolve runs 0–1 s; at 0.5 s the incoming clip's white corner is half on.
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let frame = try await generator.image(at: CMTime(value: 1, timescale: 2)).image
+        let context = try #require(CGContext(
+            data: nil, width: frame.width, height: frame.height, bitsPerComponent: 8, bytesPerRow: frame.width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(frame, in: CGRect(x: 0, y: 0, width: frame.width, height: frame.height))
+        let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        let green = Int(pixels[(8 * frame.width + 8) * 4 + 1])   // red under white: green comes only from white
+        #expect((70...190).contains(green), "half-dissolved white corner, got green \(green)")
+    }
 
     @Test func routes() {
         let a = VideoClip(url: URL(fileURLWithPath: "/tmp/a.mov"))
@@ -129,7 +162,9 @@ struct CompositorPathTests {
         #expect(route([a]) == .simple)
         #expect(route([filtered]) == .multiTrack(inCompositor: true))
         #expect(route([a], compositor: true) == .multiTrack(inCompositor: true))
-        #expect(route([filtered, Transition.dissolve(duration: 0.1), a]) == .transitions)
+        #expect(route([filtered, Transition.dissolve(duration: 0.1), a]) == .transitions(inCompositor: true))
+        #expect(route([a, Transition.dissolve(duration: 0.1), a]) == .transitions(inCompositor: false))
+        #expect(route([a, Transition.dissolve(duration: 0.1), a], compositor: true) == .transitions(inCompositor: true))
         #expect(route([a, a.at(time: 1)]) == .multiTrack(inCompositor: false))
         #expect(route([a, filtered.at(time: 1)]) == .multiTrack(inCompositor: true))
     }
@@ -172,6 +207,18 @@ struct CompositorPathTests {
         // The second clip shows source 0–0.5 s at composition 0.5–1 s; the pre-render
         // pass gave source time, which would be below 0.5.
         #expect(contexts.allSatisfy { $0.time.seconds >= 0.5 - 1e-6 && $0.time.seconds < 1 })
+    }
+
+    @Test func aVideoCompositorRunsOnAChainWithTransitions() async throws {
+        let source = try await clip()
+        let url = try await export(Video {
+            VideoClip(url: source)
+            Transition.dissolve(duration: 0.25)
+            VideoClip(url: source)
+        }.preset(landscape).compositor { _, context in
+            CIImage(color: .white).cropped(to: CGRect(origin: .zero, size: context.renderSize))
+        })
+        #expect(try await colour(in: url, x: 100, y: 32) == .white)
     }
 
     @Test func aVideoCompositorRunsOnOneTrack() async throws {
