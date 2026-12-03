@@ -616,6 +616,25 @@ func doccSnippet_VideoEffects_3() async throws {
     }
 }
 
+// Kadr.docc/VideoEffects.md:97
+func doccSnippet_VideoEffects_4() async throws {
+    struct Wipe: TransitionEffect {
+        func render(from outgoing: CIImage, to incoming: CIImage, progress: Double, context: EffectContext) -> CIImage {
+            let edge = context.renderSize.width * progress
+            return incoming
+                .cropped(to: CGRect(x: 0, y: 0, width: edge, height: context.renderSize.height))
+                .composited(over: outgoing)
+        }
+    }
+
+    let video = Video {
+        VideoClip(url: a).trimmed(to: 0...3)
+        EffectTransition(Wipe(), duration: 0.5)
+        VideoClip(url: b).trimmed(to: 0...3)
+    }
+    _ = video
+}
+
 // docs/llms.txt:9
 func llmsSnippet1() async throws {
     let url = try await Video {

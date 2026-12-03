@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   on (`prepare(for:in:)` gets the clip's ID, length and source), and returns a
   `VideoEffectRenderer` that draws each frame. A stateless effect is its own
   renderer. A new article, "Video Effects", covers it.
+- **`TransitionEffect` and `EffectTransition`**: a transition drawn by your own
+  code, from the outgoing and incoming frames and how far through it is. Put an
+  `EffectTransition` between two clips; it's placed and timed like a dissolve.
+  `Transition` stays as it is.
 - **Effect identity**: `EffectTypeID` and `IdentifiedEffect`, an effect that can
   be saved because it names its type and is `Codable`.
 - **`CropEffect` and `MaskEffect`**: `VideoClip.crop(at:size:anchor:)` and
