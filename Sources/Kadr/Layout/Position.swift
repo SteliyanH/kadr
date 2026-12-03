@@ -17,7 +17,7 @@ import CoreGraphics
 /// > Note on non-square pixels: ``pixels(x:y:)`` interprets values in the export's render
 /// > space, where pixels are square by convention. Imported anamorphic assets are stretched
 /// > to square pixels by AVFoundation before composition, so this rarely matters in practice.
-public enum Position: Sendable, Equatable {
+public enum Position: Sendable, Equatable, Codable {
     /// Resolution-independent position. `0...1` in each axis. Origin is top-left.
     /// Values outside `0...1` are valid and let you place an overlay partially off-screen.
     case normalized(x: Double, y: Double)

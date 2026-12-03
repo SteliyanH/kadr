@@ -15,7 +15,7 @@ import CoreGraphics
 /// .position(.bottomRight)
 /// .anchor(.bottomRight)
 /// ```
-public enum Anchor: Sendable, Equatable {
+public enum Anchor: Sendable, Equatable, Codable {
     case topLeft, top, topRight
     case left, center, right
     case bottomLeft, bottom, bottomRight

@@ -1,5 +1,7 @@
 import AVFoundation
 import CoreMedia
+import CoreImage
+import Metal
 
 internal enum CompositionBuilder {
 
@@ -63,7 +65,7 @@ internal enum CompositionBuilder {
         for case let track as Track in clips where !track.clips.contains(where: { $0 is Transition || $0 is Track }) {
             direct += track.clips
         }
-        return direct.contains { ($0 as? VideoClip).map(LayerWork.isNeeded) ?? false }
+        return direct.contains(where: LayerWork.isNeeded)
     }
 
     static func build(
@@ -186,9 +188,9 @@ internal enum CompositionBuilder {
         // instead of being pre-rendered, keyed by the composition track they're on.
         var layerWork: [CMPersistentTrackID: [LayerWork]] = [:]
         func recordWork(_ clip: any Clip, on track: AVMutableCompositionTrack, from start: CMTime, to end: CMTime) {
-            guard runsInCompositor, let video = clip as? VideoClip, LayerWork.isNeeded(for: video) else { return }
+            guard runsInCompositor, LayerWork.isNeeded(for: clip) else { return }
             layerWork[track.trackID, default: []].append(
-                LayerWork(range: CMTimeRange(start: start, end: end), clip: video)
+                LayerWork(range: CMTimeRange(start: start, end: end), clip: clip)
             )
         }
         let compositionAudioTrack = composition.addMutableTrack(
@@ -423,7 +425,10 @@ internal enum CompositionBuilder {
         let instruction: AVMutableVideoCompositionInstruction
         if multiInputCompositor != nil || runsInCompositor {
             let kadrInstruction = KadrVideoCompositionInstruction()
-            kadrInstruction.layerWork = resolved(layerWork, tracks: videoTracks, orientations: orientations)
+            kadrInstruction.layerWork = try await resolved(
+                layerWork, tracks: videoTracks, orientations: orientations,
+                setup: effectSetup(renderSize: videoComposition.renderSize, preset: preset)
+            )
             kadrInstruction.multiInputCompositor = multiInputCompositor
             kadrInstruction.compositorWindow = compositorWindow
             // Custom compositor needs to know which track IDs to pull source frames from,
@@ -475,23 +480,39 @@ internal enum CompositionBuilder {
 
     /// Layer work completed with what's known only once every clip is inserted: each
     /// clip's source orientation and the composition's time mapping for it.
+    /// and with its effects prepared.
     private static func resolved(
         _ layerWork: [CMPersistentTrackID: [LayerWork]],
         tracks: [AVMutableCompositionTrack],
-        orientations: OrientationSchedule
-    ) -> [CMPersistentTrackID: [LayerWork]] {
-        layerWork.reduce(into: [:]) { result, entry in
-            let (trackID, works) = entry
+        orientations: OrientationSchedule,
+        setup: EffectSetup
+    ) async throws -> [CMPersistentTrackID: [LayerWork]] {
+        var result: [CMPersistentTrackID: [LayerWork]] = [:]
+        for (trackID, works) in layerWork {
             let segments = tracks.first { $0.trackID == trackID }?.segments ?? []
-            result[trackID] = works.map { work in
-                var work = work
+            var resolved: [LayerWork] = []
+            for var work in works {
                 work.orientation = orientations.orientation(for: trackID, at: work.range.start)
                 work.timeMappings = segments
                     .filter { !$0.isEmpty && !$0.timeMapping.target.intersection(work.range).isEmpty }
                     .map(\.timeMapping)
-                return work
+                try await work.prepare(in: setup)
+                resolved.append(work)
             }
+            result[trackID] = resolved
         }
+        return result
+    }
+
+    /// What effects are prepared with: one per build, so per export, preview or
+    /// thumbnail request.
+    private static func effectSetup(renderSize: CGSize, preset: Preset) -> EffectSetup {
+        EffectSetup(
+            renderSize: renderSize,
+            frameRate: preset.frameRate,
+            ciContext: CIContext(options: [.workingColorSpace: NSNull()]),
+            device: MTLCreateSystemDefaultDevice()
+        )
     }
 
     /// Pre-render a Track's inner content (which may contain transitions and / or nested
@@ -805,11 +826,7 @@ internal enum CompositionBuilder {
                 let placed = try await insertVideoClip(videoClip, videoTrack: videoTrack, audioTrack: audioTrack, at: &insertionPoint, preset: preset)
                 if let placed { clipVolumes.append(placed) }
                 contributesAudio = !videoClip.isMuted || videoClip.replacementAudioURL != nil
-                if runsInCompositor, LayerWork.isNeeded(for: videoClip) {
-                    layerWork[videoTrack.trackID, default: []].append(
-                        LayerWork(range: CMTimeRange(start: startTime, end: insertionPoint), clip: videoClip)
-                    )
-                }
+
             } else if let imageClip = item.clip as? ImageClip {
                 try await insertImageClip(imageClip, videoTrack: videoTrack, audioTrack: audioTrack, at: &insertionPoint, preset: preset)
                 contributesAudio = imageClip.audioURL != nil
@@ -817,6 +834,11 @@ internal enum CompositionBuilder {
                 let titleImage = title.render(at: preset.resolution)
                 let imageClip = ImageClip(titleImage, duration: title.duration)
                 try await insertImageClip(imageClip, videoTrack: videoTrack, audioTrack: audioTrack, at: &insertionPoint, preset: preset)
+            }
+            if runsInCompositor, LayerWork.isNeeded(for: item.clip) {
+                layerWork[videoTrack.trackID, default: []].append(
+                    LayerWork(range: CMTimeRange(start: startTime, end: insertionPoint), clip: item.clip)
+                )
             }
             let placedDuration = CMTimeSubtract(insertionPoint, durationBefore)
             let timeRange = CMTimeRange(start: startTime, duration: placedDuration)
@@ -849,7 +871,10 @@ internal enum CompositionBuilder {
                 videoComposition,
                 multiInputCompositor: multiInputCompositor,
                 compositorWindow: compositorWindow,
-                layerWork: resolved(layerWork, tracks: videoTracks, orientations: orientations)
+                layerWork: try await resolved(
+                    layerWork, tracks: videoTracks, orientations: orientations,
+                    setup: effectSetup(renderSize: videoComposition.renderSize, preset: preset)
+                )
             )
         }
 

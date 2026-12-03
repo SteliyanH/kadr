@@ -39,6 +39,7 @@ let url = try await Video {
 - [Keyframe Animation](https://steliyanh.github.io/kadr/articles/KeyframeAnimation.md): animating transforms, opacity and filters over time
 - [Multi-Track Composition](https://steliyanh.github.io/kadr/articles/MultiTrackComposition.md): layers, picture-in-picture, named tracks
 - [Slideshows](https://steliyanh.github.io/kadr/articles/Slideshows.md): photos with Ken Burns motion and transitions
+- [Video Effects](https://steliyanh.github.io/kadr/articles/VideoEffects.md): your own per-frame code on a clip, prepared once, run in the compositor
 - [Custom Compositors](https://steliyanh.github.io/kadr/articles/CustomCompositors.md): per-frame Core Image processing
 - [Checking a Composition Before Export](https://steliyanh.github.io/kadr/articles/Diagnostics.md): `Video.diagnose()`, what it checks and how to read it
 - [Frame Accuracy](https://steliyanh.github.io/kadr/articles/FrameAccuracy.md): times, rounding and frame boundaries

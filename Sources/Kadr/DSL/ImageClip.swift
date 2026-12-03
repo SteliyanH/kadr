@@ -50,6 +50,10 @@ public struct ImageClip: Clip, Sendable {
     /// Set via ``opacity(_:animation:)``. Added in v0.8.
     public let opacityAnimation: Animation<Double>?
 
+    /// Effects applied to this clip in the order they were added. Set via
+    /// ``effect(_:)``. Added in 1.5.
+    public let effects: [any VideoEffect]
+
     public var duration: CMTime { _duration }
 
     /// Image clip with a `CMTime` duration for frame-accurate precision.
@@ -64,6 +68,7 @@ public struct ImageClip: Clip, Sendable {
         self.transformAnimation = nil
         self.opacity = nil
         self.opacityAnimation = nil
+        self.effects = []
     }
 
     /// Image clip with a `TimeInterval` duration. Convenience overload.
@@ -71,7 +76,7 @@ public struct ImageClip: Clip, Sendable {
         self.init(image, duration: CMTime(seconds: duration, preferredTimescale: 600))
     }
 
-    internal init(image: PlatformImage, duration: CMTime, backgroundColor: PlatformColor?, audioURL: URL?, clipID: ClipID? = nil, startTime: CMTime? = nil, transform: Transform? = nil, transformAnimation: Animation<Transform>? = nil, opacity: Double? = nil, opacityAnimation: Animation<Double>? = nil) {
+    internal init(image: PlatformImage, duration: CMTime, backgroundColor: PlatformColor?, audioURL: URL?, clipID: ClipID? = nil, startTime: CMTime? = nil, transform: Transform? = nil, transformAnimation: Animation<Transform>? = nil, opacity: Double? = nil, opacityAnimation: Animation<Double>? = nil, effects: [any VideoEffect]) {
         self.image = image
         self._duration = duration
         self.backgroundColor = backgroundColor
@@ -82,23 +87,30 @@ public struct ImageClip: Clip, Sendable {
         self.transformAnimation = transformAnimation
         self.opacity = opacity
         self.opacityAnimation = opacityAnimation
+        self.effects = effects
     }
 
     /// Fill the area outside the image (when aspect-ratio doesn't match the export preset)
     /// with `color`. Defaults to transparent if not set.
+    /// Adds a ``VideoEffect`` to this clip. Effects run per frame in the order they
+    /// were added, on the image at its own size, before the clip is placed. Added in 1.5.
+    public func effect(_ effect: any VideoEffect) -> ImageClip {
+        ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects + [effect])
+    }
+
     public func background(_ color: PlatformColor) -> ImageClip {
-        ImageClip(image: image, duration: _duration, backgroundColor: color, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation)
+        ImageClip(image: image, duration: _duration, backgroundColor: color, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects)
     }
 
     /// Attach an audio track that plays for this clip's duration. If the audio is longer
     /// than the clip, it is truncated.
     public func withAudio(_ audioURL: URL) -> ImageClip {
-        ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation)
+        ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects)
     }
 
     /// Override the duration with a `CMTime` for frame-accurate precision.
     public func duration(_ duration: CMTime) -> ImageClip {
-        ImageClip(image: image, duration: duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation)
+        ImageClip(image: image, duration: duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects)
     }
 
     /// Override the duration with a `TimeInterval`. Convenience overload.
@@ -109,13 +121,13 @@ public struct ImageClip: Clip, Sendable {
     /// Assign a stable identifier so callers can address this clip by ID across reorders
     /// or trims. See ``ClipID`` for guidelines on choosing IDs.
     public func id(_ id: ClipID) -> ImageClip {
-        ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: id, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation)
+        ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: id, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects)
     }
 
     /// Pin this clip to an explicit composition start time. See ``Clip/startTime`` for
     /// the contract.
     public func at(time: CMTime) -> ImageClip {
-        ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: time, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation)
+        ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: time, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects)
     }
 
     /// Pin this clip to an explicit composition start time, in seconds.
@@ -127,23 +139,23 @@ public struct ImageClip: Clip, Sendable {
     /// ``Kadr/Transform`` and ``Kadr/VideoClip/transform(_:)`` for the contract.
     /// Added in v0.8.
     public func transform(_ transform: Transform) -> ImageClip {
-        ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation)
+        ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects)
     }
 
     /// Apply a per-clip transform with a clip-relative keyframe animation. See
     /// ``Kadr/VideoClip/transform(_:animation:)`` for the contract. Added in v0.8.
     public func transform(_ base: Transform, animation: Animation<Transform>) -> ImageClip {
-        ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: base, transformAnimation: animation, opacity: opacity, opacityAnimation: opacityAnimation)
+        ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: base, transformAnimation: animation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects)
     }
 
     /// Set this clip's opacity in `0...1`. Added in v0.8.
     public func opacity(_ opacity: Double) -> ImageClip {
-        ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation)
+        ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects)
     }
 
     /// Animate this clip's opacity over its lifetime. Animation timing is
     /// clip-relative. Added in v0.8.
     public func opacity(_ base: Double, animation: Animation<Double>) -> ImageClip {
-        ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: base, opacityAnimation: animation)
+        ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: base, opacityAnimation: animation, effects: effects)
     }
 }

@@ -22,7 +22,7 @@ struct ClipMaskTests {
     @Test func maskCIImageAppendsACompositor() {
         let url = URL(fileURLWithPath: "/tmp/x.mov")
         let clip = VideoClip(url: url).mask(solidMaskCIImage())
-        #expect(clip.compositors.count == 1)
+        #expect(clip.effects.count == 1)
     }
 
     @Test func maskPreservesPriorCompositors() {
@@ -30,7 +30,8 @@ struct ClipMaskTests {
         let clip = VideoClip(url: url)
             .compositor { image, _ in image }
             .mask(solidMaskCIImage())
-        #expect(clip.compositors.count == 2)
+        #expect(clip.compositors.count == 1)   // the closure
+        #expect(clip.effects.count == 1)       // since 1.5 crop and mask are effects
     }
 
     @Test func multipleMasksAccumulate() {
@@ -38,7 +39,7 @@ struct ClipMaskTests {
         let clip = VideoClip(url: url)
             .mask(solidMaskCIImage())
             .mask(solidMaskCIImage())
-        #expect(clip.compositors.count == 2)
+        #expect(clip.effects.count == 2)
     }
 
     @Test func maskSurvivesModifierChain() {
@@ -49,22 +50,22 @@ struct ClipMaskTests {
             .speed(.flat(2.0))
             .filter(.brightness(0.1))
             .id("hero")
-        #expect(clip.compositors.count == 1)
+        #expect(clip.effects.count == 1)
         #expect(clip.clipID == ClipID("hero"))
     }
 
     @Test func maskCropAndOtherCompositorsCoexist() {
-        // .crop and .mask both append Compositors; chaining them produces an array of
-        // two distinct compositors that run in declaration order.
+        // .crop and .mask both append effects (compositors before 1.5); chaining them
+        // produces two distinct effects that run in declaration order.
         let url = URL(fileURLWithPath: "/tmp/x.mov")
         let clip = VideoClip(url: url)
             .crop(at: .center, size: .normalized(width: 0.8, height: 0.8))
             .mask(solidMaskCIImage())
-        #expect(clip.compositors.count == 2)
+        #expect(clip.effects.count == 2)
     }
 
     @Test func platformImageMaskExtractsCIImage() {
-        // PlatformImage overload should add a compositor (success path).
+        // PlatformImage overload should add a mask effect (success path).
         // Construct a minimal opaque platform image.
         #if canImport(UIKit)
         UIGraphicsBeginImageContextWithOptions(CGSize(width: 32, height: 32), false, 1)
@@ -83,6 +84,6 @@ struct ClipMaskTests {
 
         let url = URL(fileURLWithPath: "/tmp/x.mov")
         let clip = VideoClip(url: url).mask(platformImage)
-        #expect(clip.compositors.count == 1)
+        #expect(clip.effects.count == 1)
     }
 }

@@ -53,7 +53,8 @@ extension ImageClip {
             transform: transform,
             transformAnimation: animation,
             opacity: opacity,
-            opacityAnimation: opacityAnimation
+            opacityAnimation: opacityAnimation,
+            effects: effects
         )
     }
 
@@ -70,7 +71,8 @@ extension ImageClip {
             transform: transform,
             transformAnimation: transformAnimation,
             opacity: opacity,
-            opacityAnimation: animation
+            opacityAnimation: animation,
+            effects: effects
         )
     }
 }
@@ -90,7 +92,8 @@ extension TitleSequence {
             transform: transform,
             transformAnimation: animation,
             opacity: opacity,
-            opacityAnimation: opacityAnimation
+            opacityAnimation: opacityAnimation,
+            effects: effects
         )
     }
 
@@ -107,7 +110,8 @@ extension TitleSequence {
             transform: transform,
             transformAnimation: transformAnimation,
             opacity: opacity,
-            opacityAnimation: animation
+            opacityAnimation: animation,
+            effects: effects
         )
     }
 }

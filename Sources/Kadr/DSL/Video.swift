@@ -115,7 +115,7 @@ public struct Video: Sendable {
     /// volume, fades or ducking), and with captions (dropped).
     internal var imageFastPathClip: ImageClip? {
         guard clips.count == 1, let clip = clips.first as? ImageClip,
-              !clip.hasAnimationOrLayout, clip.startTime == nil,
+              !clip.hasAnimationOrLayout, clip.startTime == nil, clip.effects.isEmpty,
               overlays.isEmpty, crop == nil, audioTracks.isEmpty, captions.isEmpty,
               quality == .automatic else { return nil }
         return clip

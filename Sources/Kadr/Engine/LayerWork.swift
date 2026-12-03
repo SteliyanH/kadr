@@ -3,7 +3,7 @@ import CoreImage
 import CoreMedia
 
 /// The work `KadrVideoCompositor` does to one clip's frames before placing them: the
-/// clip's filters, then its ``Compositor``s.
+/// clip's filters, then its ``Compositor``s, then its ``VideoEffect``s.
 ///
 /// Before 1.5 this ran in a pre-render pass, which re-encoded the whole source file to
 /// an 8-bit H.264 intermediate before the composition was built, for preview and
@@ -20,6 +20,11 @@ struct LayerWork: Sendable {
     let filters: [Filter]
     let filterAnimations: [Animation<Double>?]
     let compositors: [any Compositor]
+    /// The clip's effects, as attached, and once prepared, their renderers.
+    let effects: [any VideoEffect]
+    var renderers: [any VideoEffectRenderer] = []
+    /// What the effects are prepared for.
+    let clipInfo: EffectClipInfo
     /// The source time filter animations count from: the clip's trim start.
     let sourceStart: CMTime
 
@@ -29,22 +34,49 @@ struct LayerWork: Sendable {
     /// in once the composition is built; speed changes make it more than an offset.
     var timeMappings: [CMTimeMapping] = []
 
-    init(range: CMTimeRange, clip: VideoClip) {
+    init(range: CMTimeRange, clip: any Clip) {
         self.range = range
-        self.filters = clip.filters
+        let video = clip as? VideoClip
+        let filters = video?.filters ?? []
+        self.filters = filters
         // Padded to the filters, as the pre-render pass did.
-        var animations = clip.filterAnimations
-        if animations.count < clip.filters.count {
-            animations += Array(repeating: nil, count: clip.filters.count - animations.count)
+        var animations = video?.filterAnimations ?? []
+        if animations.count < filters.count {
+            animations += Array(repeating: nil, count: filters.count - animations.count)
         }
-        self.filterAnimations = Array(animations.prefix(clip.filters.count))
-        self.compositors = clip.compositors
-        self.sourceStart = clip.trimRange?.start ?? .zero
+        self.filterAnimations = Array(animations.prefix(filters.count))
+        self.compositors = video?.compositors ?? []
+        self.effects = Self.effects(of: clip)
+        self.sourceStart = video?.trimRange?.start ?? .zero
+        self.clipInfo = EffectClipInfo(
+            id: clip.clipID, duration: range.duration,
+            sourceURL: video?.url, sourceTimeRange: video?.trimRange
+        )
+    }
+
+    /// The effects attached to a clip of any kind that takes them.
+    static func effects(of clip: any Clip) -> [any VideoEffect] {
+        switch clip {
+        case let video as VideoClip: video.effects
+        case let image as ImageClip: image.effects
+        case let title as TitleSequence: title.effects
+        default: []
+        }
     }
 
     /// Whether a clip has work for the compositor.
-    static func isNeeded(for clip: VideoClip) -> Bool {
-        !clip.filters.isEmpty || !clip.compositors.isEmpty
+    static func isNeeded(for clip: any Clip) -> Bool {
+        if let video = clip as? VideoClip, !video.filters.isEmpty || !video.compositors.isEmpty { return true }
+        return !effects(of: clip).isEmpty
+    }
+
+    /// Prepares the clip's effects. Called once the composition is built.
+    mutating func prepare(in setup: EffectSetup) async throws {
+        var renderers: [any VideoEffectRenderer] = []
+        for effect in effects {
+            renderers.append(try await effect.prepare(for: .clip(clipInfo), in: setup))
+        }
+        self.renderers = renderers
     }
 
     /// The source time since the trim start at composition time `time`.
@@ -87,6 +119,15 @@ struct LayerWork: Sendable {
             let context = CompositorContext(time: time, renderSize: renderSize)
             for compositor in compositors {
                 image = compositor.process(image: image, context: context)
+            }
+        }
+        if !renderers.isEmpty {
+            let context = EffectContext(
+                time: CMTimeSubtract(time, range.start), compositionTime: time,
+                duration: range.duration, renderSize: renderSize
+            )
+            for renderer in renderers {
+                image = renderer.render(image, context: context)
             }
         }
         // The pre-render wrote a frame of the source's size, so anything a filter or a
