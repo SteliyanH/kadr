@@ -84,7 +84,10 @@ internal enum CompositionBuilder {
         compositorWindow: CMTimeRange? = nil,
         videoEffects: [any VideoEffect] = []
     ) async throws -> CompositionResult {
-        let clips = try await resolvingUntrimmedDurations(in: clips)
+        let clips = try await preparingRenderables(
+            in: try await resolvingUntrimmedDurations(in: clips),
+            setup: effectSetup(renderSize: cropRect?.size ?? preset.resolution, preset: preset)
+        )
         // Multi-track path engages whenever any clip has an explicit startTime or is a Track —
         // both shapes of the v0.6 hybrid DSL produce parallel sub-timelines. v0.8 also routes
         // transform-bearing single-track compositions through this path, since the multi-track
@@ -113,6 +116,32 @@ internal enum CompositionBuilder {
             result = try await buildSimple(clips: clips, audioTracks: audioTracks, preset: preset, cropRect: cropRect)
         }
         removeEmptyAudioTracks(from: result)
+        return result
+    }
+
+    /// Prepares every ``RenderableClip``, however deep in Tracks, into a
+    /// `PreparedRenderable` the builders insert as a placeholder, and fails on a clip
+    /// kadr can't render, which before 1.5 was silently left out.
+    static func preparingRenderables(in clips: [any Clip], setup: EffectSetup) async throws -> [any Clip] {
+        var result: [any Clip] = []
+        for clip in clips {
+            switch clip {
+            case let renderable as any RenderableClip:
+                result.append(try await PreparedRenderable(renderable, setup: setup))
+            case let track as Track:
+                result.append(Track(
+                    clips: try await preparingRenderables(in: track.clips, setup: setup),
+                    startTime: track.startTime, name: track.name,
+                    opacityFactor: track.opacityFactor, effects: track.effects
+                ))
+            case is VideoClip, is ImageClip, is TitleSequence, is PreparedRenderable, is any TransitionClip:
+                result.append(clip)
+            default:
+                throw KadrError.unsupportedFormat(
+                    "\(type(of: clip)) isn't a clip kadr can render. Conform it to RenderableClip to draw its frames."
+                )
+            }
+        }
         return result
     }
 
@@ -718,7 +747,31 @@ internal enum CompositionBuilder {
             try await insertImageClip(imageClip, videoTrack: videoTrack, audioTrack: audioTrack, at: &insertionPoint, preset: preset)
             return false
         }
+        if let renderable = clip as? PreparedRenderable {
+            try await insertRenderable(renderable, videoTrack: videoTrack, at: &insertionPoint)
+            return false
+        }
+        // `preparingRenderables` already rejected any other kind.
         return false
+    }
+
+    /// Inserts a renderable clip as its placeholder, stretched to the clip's duration.
+    /// The compositor draws the clip's frames over it (`LayerWork`).
+    private static func insertRenderable(
+        _ clip: PreparedRenderable,
+        videoTrack: AVMutableCompositionTrack,
+        at insertionPoint: inout CMTime
+    ) async throws {
+        let asset = AVURLAsset(url: try await RenderablePlaceholder.url(for: clip.size))
+        guard let source = try await asset.loadTracks(withMediaType: .video).first else {
+            throw KadrError.exportFailed(underlying: NSError(domain: "Kadr", code: -1, userInfo: [
+                NSLocalizedDescriptionKey: "Could not read the placeholder for a renderable clip.",
+            ]))
+        }
+        let length = try await asset.load(.duration)
+        try videoTrack.insertTimeRange(CMTimeRange(start: .zero, duration: length), of: source, at: insertionPoint)
+        videoTrack.scaleTimeRange(CMTimeRange(start: insertionPoint, duration: length), toDuration: clip.duration)
+        insertionPoint = CMTimeAdd(insertionPoint, clip.duration)
     }
 
     // MARK: - No-transition path (single video track)
@@ -876,6 +929,8 @@ internal enum CompositionBuilder {
                 let titleImage = title.render(at: preset.resolution)
                 let imageClip = ImageClip(titleImage, duration: title.duration)
                 try await insertImageClip(imageClip, videoTrack: videoTrack, audioTrack: audioTrack, at: &insertionPoint, preset: preset)
+            } else if let renderable = item.clip as? PreparedRenderable {
+                try await insertRenderable(renderable, videoTrack: videoTrack, at: &insertionPoint)
             }
             if runsInCompositor, LayerWork.isNeeded(for: item.clip) {
                 layerWork[videoTrack.trackID, default: []].append(

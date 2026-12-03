@@ -56,6 +56,8 @@ let url = try await Video {
 - ``Clip``
 - ``VideoClip``
 - ``ImageClip``
+- ``RenderableClip``
+- ``ClipFrameSource``
 - ``VideoClipMetadata``
 - ``ClipID``
 - ``Speed``
