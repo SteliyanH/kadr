@@ -29,6 +29,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   built-in overlays.
 - **`diagnose()` reports `unsupportedOverlay`**, and no longer reports
   `overlaysOnSimulator` for renderable overlays alone.
+- **Loudness, from kadr-audio**: `Loudness.measure(url:)`, `Loudness.integrated`,
+  `Loudness.gain`, `LoudnessMeasurement`, `AudioTrack.normalized(from:to:)` and
+  `AudioFile.inspect`, with the same API. Two things changed on the way. The
+  K-weighting filters are designed for the signal's sample rate: kadr-audio
+  reused the 48 kHz coefficients, which read a 1 kHz tone 0.21 dB loud at
+  44.1 kHz, outside EBU Tech 3341's ±0.1 dB. And `measure(url:)` streams the
+  file, keeping about 5 kB a minute instead of every sample. Checked against
+  EBU Tech 3341's conformance signals at 48 and 44.1 kHz. kadr-audio 0.8 keeps
+  its names as deprecated aliases for these.
 - **Effect identity**: `EffectTypeID` and `IdentifiedEffect`, an effect that can
   be saved because it names its type and is `Codable`.
 - **`CropEffect` and `MaskEffect`**: `VideoClip.crop(at:size:anchor:)` and
