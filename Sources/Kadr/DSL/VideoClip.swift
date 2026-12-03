@@ -311,9 +311,10 @@ public struct VideoClip: Clip, Sendable {
         with { $0.isMuted = true }
     }
 
-    /// Apply one or more ``Filter``s to this clip. Filters are pre-rendered to a
-    /// temporary file before composition (one extra encode/decode pass per call site
-    /// — see ``Filter`` for the available presets and parameter ranges).
+    /// Apply one or more ``Filter``s to this clip. Filters run per frame in kadr's
+    /// compositor, except in a sequence with transitions, where the clip is
+    /// pre-rendered once (until 1.5 every filtered clip was). See ``Filter`` for the
+    /// available presets and parameter ranges.
     ///
     /// Multiple `.filter(_:)` calls accumulate; you can also pass several filters in
     /// one call. Order matters: filters are applied left-to-right, top-to-bottom.
@@ -491,9 +492,9 @@ public struct VideoClip: Clip, Sendable {
         with { $0.opacity = base; $0.opacityAnimation = animation }
     }
 
-    /// Append a ``Compositor`` to this clip. Compositors run after ``Filter``s during
-    /// the export pre-render pass; multiple `.compositor` calls accumulate in declaration
-    /// order. See the ``Compositor`` documentation for the per-frame contract.
+    /// Append a ``Compositor`` to this clip. Compositors run after ``Filter``s, per
+    /// frame; multiple `.compositor` calls accumulate in declaration order. See the
+    /// ``Compositor`` documentation for the per-frame contract.
     public func compositor(_ compositor: any Compositor) -> VideoClip {
         with { $0.compositors.append(compositor) }
     }

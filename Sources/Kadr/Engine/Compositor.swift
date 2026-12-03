@@ -18,8 +18,9 @@ public struct CompositorContext: Sendable {
     }
 }
 
-/// User code that processes a single frame of a clip's video as part of the export
-/// pre-render pass. Compositors are applied **after** ``Filter``s on the same clip,
+/// User code that processes a single frame of a clip's video, upright and at the
+/// source's size, before the clip is placed. Compositors are applied **after**
+/// ``Filter``s on the same clip,
 /// so they receive the post-filter image; their output then flows into the
 /// composition assembly (transitions, overlays, crop) downstream.
 ///

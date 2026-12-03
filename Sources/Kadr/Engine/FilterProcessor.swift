@@ -15,6 +15,11 @@ import CoreImage
 /// compositors are set on the same clip.
 internal enum FilterProcessor {
 
+    #if DEBUG
+    /// How many pre-renders have run, so tests can see when one is skipped.
+    nonisolated(unsafe) static var preRenderCount = 0
+    #endif
+
     static func apply(
         filters: [Filter],
         filterAnimations: [Animation<Double>?] = [],
@@ -23,6 +28,9 @@ internal enum FilterProcessor {
         to url: URL
     ) async throws -> URL {
         guard !filters.isEmpty || !compositors.isEmpty else { return url }
+        #if DEBUG
+        preRenderCount += 1
+        #endif
 
         // Pad / truncate filterAnimations to match filters length defensively (callers
         // should already match, but the engine doesn't crash if they're off).

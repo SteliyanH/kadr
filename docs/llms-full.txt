@@ -454,7 +454,7 @@ as a contract.
 Kadr separates the public DSL from the internal engine:
 
 - **DSL layer** *(public, semver-stable)* — `Video`, `Track`, `VideoClip`, `ImageClip`, `TitleSequence`, `Transition`, `AudioTrack`, `Preset`, `Exporter`, `Filter`, `Animation<T>`, `Transform`, plus the overlay / compositor / animation surfaces.
-- **Engine layer** *(internal, uses AVFoundation)* — `CompositionBuilder` (timeline assembly + multi-track routing), `FilterProcessor` (per-frame `CIFilter` pre-render with intensity animation), `KadrVideoCompositor` (custom `AVVideoCompositing` for multi-input compositors), `OverlayRenderer` (CALayer tree for `AVVideoCompositionCoreAnimationTool`), `PlaybackComposer` (`AVPlayerItem` for previews), `ExportEngine` (`AVAssetExportSession` driver), `ImageEncoder` (still-image fast path), `ReverseProcessor`.
+- **Engine layer** *(internal, uses AVFoundation)* — `CompositionBuilder` (timeline assembly + multi-track routing), `KadrVideoCompositor` (custom `AVVideoCompositing`: clip filters and compositors per frame, and multi-input compositors), `FilterProcessor` (the pre-render a clip's filters still take in a sequence with transitions), `OverlayRenderer` (CALayer tree for `AVVideoCompositionCoreAnimationTool`), `PlaybackComposer` (`AVPlayerItem` for previews), `ExportEngine` (`AVAssetExportSession` driver), `ImageEncoder` (still-image fast path), `ReverseProcessor`.
 
 The DSL is the stable public API. The engine is the implementation detail that can be refactored without breaking semver.
 
@@ -966,9 +966,14 @@ one-minute one. Build tables and images once at construction, and prefer
 
 ## Order
 
-Filters run first, then compositors, in declaration order. Both happen in the
-same `applyingCIFiltersWithHandler` pass, so adding a compositor to a clip that
-already has filters costs no extra encode.
+Filters run first, then compositors, in declaration order. Both run per frame in
+kadr's compositor, on the frame upright at the source's size, before the clip is
+scaled into the video's frame. They cost no extra encode, except in a sequence
+with transitions, where the clip is pre-rendered once with both (until 1.5 every
+clip with filters or compositors was).
+
+A compositor's ``CompositorContext`` has the composition time and the size of the
+video's frame. Before 1.5 it had the source time and the source's size.
 
 Reversal, if present, happens before either — so a compositor sees frames in
 their final playback order, not the source's.
@@ -1036,9 +1041,9 @@ read is itself a diagnostic.
 | ``Diagnostic/Kind/frameRateDowngrade`` | warning | A source shows more frames a second than the preset exports, after speed: a 60 fps clip at `.speed(0.5)` fits a 30 fps export |
 | ``Diagnostic/Kind/variableFrameRate`` | warning | A source's frames aren't evenly spaced, as a phone records in low light |
 | ``Diagnostic/Kind/hdrToSDR`` | warning | A source is HDR (HLG or PQ). kadr exports SDR, so it's converted. |
-| ``Diagnostic/Kind/ignoredCompositor`` | warning | ``Video/compositor(_:)-(MultiInputCompositor)`` is set, but every clip plays on one track, so it never runs |
+| ``Diagnostic/Kind/ignoredCompositor`` | warning | ``Video/compositor(_:)-(MultiInputCompositor)`` is set, but every clip plays on one track with transitions, so it never runs |
 | ``Diagnostic/Kind/aspectFillCrop`` | info | A source's shape differs from the preset's by more than 10%, so filling the frame crops it. Not reported for a clip with a transform. |
-| ``Diagnostic/Kind/filterPreRender`` | info | A clip's filters or compositors cost an extra encode |
+| ``Diagnostic/Kind/filterPreRender`` | info | A clip's filters or compositors cost an extra encode, which since 1.5 happens only in a sequence with transitions |
 
 A source used by several clips is reported once per check, at the first clip that uses
 it.
