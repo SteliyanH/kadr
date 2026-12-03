@@ -115,6 +115,40 @@ It follows the same rules as a ``Transition``: between two clips, never first or
 never two in a row, and shorter than the clips beside it. It overlaps them by its
 duration, as a dissolve does, so this video is 5.5 seconds long.
 
+## Clips drawn by code
+
+A ``RenderableClip`` is a clip whose frames come from code rather than a file: a
+generated background, a chart, a rendered scene. It prepares once, like an effect, and
+returns a ``ClipFrameSource`` that draws each frame:
+
+```swift
+struct Gradient: RenderableClip, ClipFrameSource {
+    var duration = CMTime(value: 3, timescale: 1)
+
+    func prepare(in setup: EffectSetup) async throws -> any ClipFrameSource { self }
+
+    func frame(at time: CMTime, context: EffectContext) -> CIImage {
+        let shade = time.seconds / duration.seconds
+        return CIImage(color: CIColor(red: shade, green: 0.2, blue: 1 - shade))
+            .cropped(to: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+    }
+}
+
+let video = Video {
+    Gradient()
+    Transition.dissolve(duration: 0.5)
+    VideoClip(url: clipURL).trimmed(to: 0...4)
+}
+```
+
+The first frame's size is the clip's size, and the clip is placed like any other:
+scaled to fill the video's frame, then its `transform` and `opacity`. It takes
+`startTime`, Tracks and transitions too. To give it effects, put it in a ``Track``.
+
+A clip type kadr can't render, one that isn't kadr's own and isn't a
+``RenderableClip``, makes the export throw. Before 1.5 it was silently left out.
+``Video/diagnose()`` reports it as ``Diagnostic/Kind/unsupportedClip``.
+
 ## Saving effects
 
 An effect that can be saved with a project conforms to ``IdentifiedEffect``: it gives
@@ -138,6 +172,11 @@ the clip's `effects`.
 
 - ``TransitionEffect``
 - ``EffectTransition``
+
+### Clips drawn by code
+
+- ``RenderableClip``
+- ``ClipFrameSource``
 
 ### Identity
 

@@ -635,6 +635,28 @@ func doccSnippet_VideoEffects_4() async throws {
     _ = video
 }
 
+// Kadr.docc/VideoEffects.md:124
+func doccSnippet_VideoEffects_5() async throws {
+    struct Gradient: RenderableClip, ClipFrameSource {
+        var duration = CMTime(value: 3, timescale: 1)
+
+        func prepare(in setup: EffectSetup) async throws -> any ClipFrameSource { self }
+
+        func frame(at time: CMTime, context: EffectContext) -> CIImage {
+            let shade = time.seconds / duration.seconds
+            return CIImage(color: CIColor(red: shade, green: 0.2, blue: 1 - shade))
+                .cropped(to: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        }
+    }
+
+    let video = Video {
+        Gradient()
+        Transition.dissolve(duration: 0.5)
+        VideoClip(url: clipURL).trimmed(to: 0...4)
+    }
+    _ = video
+}
+
 // docs/llms.txt:9
 func llmsSnippet1() async throws {
     let url = try await Video {

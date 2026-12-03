@@ -46,6 +46,9 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
         /// A `VideoClip`'s file is missing, isn't a file URL, has no video track, or
         /// can't be read. The export will throw.
         public static let unreadableSource = Kind(rawValue: "unreadableSource")
+        /// A clip is of a type kadr can't render: not one of kadr's clips and not a
+        /// ``RenderableClip``. The export will throw. Added in 1.5.
+        public static let unsupportedClip = Kind(rawValue: "unsupportedClip")
         /// The `Video` has overlays (or a watermark) and this is the iOS Simulator,
         /// where an overlay export throws. See <doc:KnownPlatformIssues>.
         public static let overlaysOnSimulator = Kind(rawValue: "overlaysOnSimulator")

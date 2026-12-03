@@ -27,6 +27,8 @@ struct LayerWork: Sendable {
     let clipInfo: EffectClipInfo
     /// The source time filter animations count from: the clip's trim start.
     let sourceStart: CMTime
+    /// For a renderable clip, what draws its frames in place of its placeholder.
+    let frameSource: (any ClipFrameSource)?
 
     /// How the source is turned upright. Filled in once the composition is built.
     var orientation: SourceOrientation?
@@ -48,6 +50,7 @@ struct LayerWork: Sendable {
         self.compositors = video?.compositors ?? []
         self.effects = Self.effects(of: clip)
         self.sourceStart = video?.trimRange?.start ?? .zero
+        self.frameSource = (clip as? PreparedRenderable)?.source
         self.clipInfo = EffectClipInfo(
             id: clip.clipID, duration: range.duration,
             sourceURL: video?.url, sourceTimeRange: video?.trimRange
@@ -66,6 +69,7 @@ struct LayerWork: Sendable {
 
     /// Whether a clip has work for the compositor.
     static func isNeeded(for clip: any Clip) -> Bool {
+        if clip is PreparedRenderable { return true }
         if let video = clip as? VideoClip, !video.filters.isEmpty || !video.compositors.isEmpty { return true }
         return !effects(of: clip).isEmpty
     }
@@ -93,6 +97,16 @@ struct LayerWork: Sendable {
     /// `raw`, a source frame as stored, with the work applied, still as stored so the
     /// layer instruction's geometry places it as before.
     func apply(to raw: CIImage, at time: CMTime, renderSize: CGSize) -> CIImage {
+        var raw = raw
+        if let frameSource {
+            // The renderable's frame, at the placeholder's size, which is its own.
+            let placeholder = raw.extent
+            let frame = frameSource.frame(at: CMTimeSubtract(time, range.start), context: EffectContext(
+                time: CMTimeSubtract(time, range.start), compositionTime: time,
+                duration: range.duration, renderSize: renderSize
+            ))
+            raw = frame.cropped(to: placeholder).composited(over: CIImage(color: .clear).cropped(to: placeholder))
+        }
         let stored = raw.extent.size
         let orientation = orientation ?? SourceOrientation(preferredTransform: .identity, naturalSize: stored)
         let upright = orientation.displaySize.width > 0 ? orientation.displaySize : stored
