@@ -49,7 +49,7 @@ extension Transition {
         var chain = CMTime.zero
         var end = CMTime.zero
         for clip in clips {
-            if let transition = clip as? Transition {
+            if let transition = clip as? any TransitionClip {
                 chain = CMTimeSubtract(chain, transition.timelineOverlap)
             } else if let start = clip.startTime {
                 end = CMTimeMaximum(end, CMTimeAdd(start, clip.duration))

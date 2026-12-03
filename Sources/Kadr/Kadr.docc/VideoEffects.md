@@ -88,6 +88,33 @@ rendering intermediates, and the Metal device for effects with their own kernels
 ``EffectContext`` has, for each frame, the time since the start of the clip, the time
 since the start of the video, the clip's length and the size of the video's frame.
 
+## Transitions
+
+A ``TransitionEffect`` draws a transition of your own: it gets the outgoing and incoming
+clips' frames, placed on the video's frame, and how far through the transition it is.
+Put it between two clips with ``EffectTransition``:
+
+```swift
+struct Wipe: TransitionEffect {
+    func render(from outgoing: CIImage, to incoming: CIImage, progress: Double, context: EffectContext) -> CIImage {
+        let edge = context.renderSize.width * progress
+        return incoming
+            .cropped(to: CGRect(x: 0, y: 0, width: edge, height: context.renderSize.height))
+            .composited(over: outgoing)
+    }
+}
+
+let video = Video {
+    VideoClip(url: a).trimmed(to: 0...3)
+    EffectTransition(Wipe(), duration: 0.5)
+    VideoClip(url: b).trimmed(to: 0...3)
+}
+```
+
+It follows the same rules as a ``Transition``: between two clips, never first or last,
+never two in a row, and shorter than the clips beside it. It overlaps them by its
+duration, as a dissolve does, so this video is 5.5 seconds long.
+
 ## Saving effects
 
 An effect that can be saved with a project conforms to ``IdentifiedEffect``: it gives
@@ -106,6 +133,11 @@ the clip's `effects`.
 - ``EffectTarget``
 - ``EffectClipInfo``
 - ``EffectContext``
+
+### Transitions
+
+- ``TransitionEffect``
+- ``EffectTransition``
 
 ### Identity
 
