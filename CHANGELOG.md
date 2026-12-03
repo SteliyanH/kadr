@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 - **`VideoEffect`**: code that changes a clip's frames, run per frame in the
   compositor. Attach one with `.effect(_:)` on `VideoClip`, `ImageClip` or
-  `TitleSequence`. An effect is prepared once, asynchronously, for each clip it's
+  `TitleSequence`, or on a `Track` (its clips composited) or the `Video` (every
+  clip composited, before overlays). An effect is prepared once, asynchronously, for each clip it's
   on (`prepare(for:in:)` gets the clip's ID, length and source), and returns a
   `VideoEffectRenderer` that draws each frame. A stateless effect is its own
   renderer. A new article, "Video Effects", covers it.

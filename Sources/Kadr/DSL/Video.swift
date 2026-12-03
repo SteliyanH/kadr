@@ -67,6 +67,10 @@ public struct Video: Sendable {
 
     public internal(set) var captions: [Caption]
 
+    /// Effects applied to the whole video, on its frame, before overlays, in the
+    /// order they were added. Set via ``effect(_:)``. Added in 1.5.
+    public internal(set) var effects: [any VideoEffect] = []
+
     /// The total media-timeline duration of the composition: the length of the
     /// exported file.
     ///
@@ -116,7 +120,7 @@ public struct Video: Sendable {
     internal var imageFastPathClip: ImageClip? {
         guard clips.count == 1, let clip = clips.first as? ImageClip,
               !clip.hasAnimationOrLayout, clip.startTime == nil, clip.effects.isEmpty,
-              overlays.isEmpty, crop == nil, audioTracks.isEmpty, captions.isEmpty,
+              overlays.isEmpty, crop == nil, audioTracks.isEmpty, captions.isEmpty, effects.isEmpty,
               quality == .automatic else { return nil }
         return clip
     }
@@ -263,6 +267,12 @@ public struct Video: Sendable {
     /// Since 1.5 it runs on every composition, a single track with or without
     /// transitions included; before, it ran only with parallel tracks. See
     /// ``MultiInputCompositor``.
+    /// Adds a ``VideoEffect`` to the whole video. It draws on the video's frame, every
+    /// clip composited, before overlays. Added in 1.5.
+    public func effect(_ effect: any VideoEffect) -> Video {
+        with { $0.effects.append(effect) }
+    }
+
     public func compositor(_ compositor: any MultiInputCompositor) -> Video {
         with {
     $0.multiInputCompositor = compositor
@@ -355,7 +365,8 @@ public struct Video: Sendable {
             preset: preset,
             cropRect: crop?.resolved(in: preset.resolution),
             multiInputCompositor: multiInputCompositor,
-            compositorWindow: compositorWindow
+            compositorWindow: compositorWindow,
+            videoEffects: effects
         )
 
         let stream = ExportEngine.export(
@@ -380,7 +391,7 @@ public struct Video: Sendable {
     /// progress reporting via `AsyncThrowingStream<ExportProgress, Error>`,
     /// estimated time remaining, or cancellation. Otherwise prefer ``export(to:)``.
     public func exporter(to url: URL) -> Exporter {
-        Exporter(clips: clips, audioTracks: audioTracks, preset: preset, overlays: overlays, crop: crop, multiInputCompositor: multiInputCompositor, compositorWindow: compositorWindow, captions: captions, quality: quality, imageFastPathClip: imageFastPathClip, outputURL: url)
+        Exporter(clips: clips, audioTracks: audioTracks, preset: preset, overlays: overlays, crop: crop, multiInputCompositor: multiInputCompositor, compositorWindow: compositorWindow, captions: captions, quality: quality, imageFastPathClip: imageFastPathClip, effects: effects, outputURL: url)
     }
 
     // MARK: - Preview

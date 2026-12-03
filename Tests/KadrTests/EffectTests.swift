@@ -245,6 +245,130 @@ struct EffectTests {
         #expect(video.effects.count == 1)
     }
 
+    // MARK: - Track and Video effects
+
+    /// Whitens only where the frame is opaque, so a Track's effect shows where its clips are.
+    private struct WhitenOpaque: VideoEffect, VideoEffectRenderer {
+        func render(_ image: CIImage, context: EffectContext) -> CIImage {
+            CIImage(color: .white).cropped(to: image.extent).applyingFilter("CIBlendWithAlphaMask", parameters: [
+                kCIInputBackgroundImageKey: CIImage.empty(),
+                kCIInputMaskImageKey: image,
+            ])
+        }
+    }
+
+    private final class Targets: @unchecked Sendable {
+        private let lock = NSLock()
+        private var targets: [String] = []
+        private var contexts: [EffectContext] = []
+        func add(_ target: EffectTarget) {
+            let name: String = switch target {
+            case .clip: "clip"
+            case .track: "track"
+            case .video: "video"
+            }
+            lock.withLock { targets.append(name) }
+        }
+        func add(_ context: EffectContext) { lock.withLock { contexts.append(context) } }
+        var all: [String] { lock.withLock { targets } }
+        var allContexts: [EffectContext] { lock.withLock { contexts } }
+    }
+
+    private struct TargetRecording: VideoEffect {
+        let log: Targets
+        struct Renderer: VideoEffectRenderer {
+            let log: Targets
+            func render(_ image: CIImage, context: EffectContext) -> CIImage { log.add(context); return image }
+        }
+        func prepare(for target: EffectTarget, in setup: EffectSetup) async throws -> any VideoEffectRenderer {
+            log.add(target)
+            return Renderer(log: log)
+        }
+    }
+
+    /// Whether the frame at 0.5 s is white at (`x`, `y`) from the top-left.
+    private func isWhite(_ url: URL, x: Int, y: Int) async throws -> Bool {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let frame = try await generator.image(at: CMTime(value: 1, timescale: 2)).image
+        let context = try #require(CGContext(
+            data: nil, width: frame.width, height: frame.height, bitsPerComponent: 8, bytesPerRow: frame.width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(frame, in: CGRect(x: 0, y: 0, width: frame.width, height: frame.height))
+        let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        let i = (y * frame.width + x) * 4
+        return pixels[i] > 200 && pixels[i + 1] > 200 && pixels[i + 2] > 200
+    }
+
+    @Test func aVideoEffectDrawsOnTheWholeFrame() async throws {
+        let red = try await redClip()
+        let url = try await export(Video { VideoClip(url: red) }.effect(Whiten()))
+        #expect(try await isWhite(url))
+    }
+
+    @Test func aVideoEffectDrawsAcrossATransition() async throws {
+        let red = try await redClip()
+        let url = try await export(Video {
+            VideoClip(url: red)
+            Transition.dissolve(duration: 0.25)
+            VideoClip(url: red)
+        }.effect(Whiten()))
+        #expect(try await isWhite(url))
+    }
+
+    @Test func aVideoEffectIsPreparedForTheVideo() async throws {
+        let red = try await redClip()
+        let log = Targets()
+        _ = try await export(Video {
+            VideoClip(url: red).trimmed(to: 0...0.5)
+            VideoClip(url: red).trimmed(to: 0...0.5)
+        }.effect(TargetRecording(log: log)))
+        #expect(log.all == ["video"])
+        let contexts = log.allContexts
+        #expect(!contexts.isEmpty)
+        #expect(contexts.allSatisfy { abs($0.duration.seconds - 1) < 0.02 && $0.time == $0.compositionTime })
+    }
+
+    @Test func aTrackEffectDrawsOnlyOnItsClips() async throws {
+        let red = try await redClip()
+        let log = Targets()
+        let url = try await export(Video {
+            VideoClip(url: red)
+            Track(at: 0) {
+                VideoClip(url: red).transform(Transform(scale: 0.5))
+            }
+            .effect(WhitenOpaque())
+            .effect(TargetRecording(log: log))
+        })
+        #expect(try await isWhite(url, x: 64, y: 32))       // the Track's clip, in the middle
+        #expect(try await !isWhite(url, x: 4, y: 4))        // the main clip beneath, in a corner
+        #expect(log.all == ["track"])
+    }
+
+    @Test func aTrackWithATransitionDrawsItsEffectInItsOwnBuild() async throws {
+        let red = try await redClip()
+        let url = try await export(Video {
+            VideoClip(url: red)
+            Track(at: 0) {
+                VideoClip(url: red).trimmed(to: 0...0.6)
+                Transition.dissolve(duration: 0.1)
+                VideoClip(url: red).trimmed(to: 0...0.6)
+            }
+            .effect(Whiten())
+        })
+        #expect(try await isWhite(url))
+    }
+
+    @Test func videoAndTrackEffectsRoute() {
+        let a = VideoClip(url: URL(fileURLWithPath: "/tmp/a.mov"))
+        #expect(CompositionBuilder.route(for: [a], multiInputCompositor: nil, videoEffects: [Whiten()]) == .multiTrack(inCompositor: true))
+        #expect(CompositionBuilder.route(for: [a, Track(at: 0) { a }.effect(Whiten())], multiInputCompositor: nil) == .multiTrack(inCompositor: true))
+        #expect(Video { ImageClip(redImage, duration: 1) }.effect(Whiten()).imageFastPathClip == nil)
+        #expect(Track { a }.effect(Whiten()).opacity(0.5).effects.count == 1)
+    }
+
     @Test func anImageWithAnEffectIsNotShortcut() {
         #expect(Video { ImageClip(redImage, duration: 1).effect(Whiten()) }.imageFastPathClip == nil)
     }

@@ -586,6 +586,19 @@ func doccSnippet_VideoEffects_1() async throws {
 
 // Kadr.docc/VideoEffects.md:43
 func doccSnippet_VideoEffects_2() async throws {
+    let video = Video {
+        VideoClip(url: clipURL)
+        Track(at: 2) {
+            VideoClip(url: inset).transform(Transform(scale: 0.4))
+        }
+        .effect(Grain(amount: 0.3))     // only the inset is grainy
+    }
+    .effect(Grain())                    // a little grain over everything
+    _ = video
+}
+
+// Kadr.docc/VideoEffects.md:63
+func doccSnippet_VideoEffects_3() async throws {
     struct FollowTheSubject: VideoEffect {
         func prepare(for target: EffectTarget, in setup: EffectSetup) async throws -> any VideoEffectRenderer {
             guard case .clip(let clip) = target, let source = clip.sourceURL else { return Crop(box: nil) }
