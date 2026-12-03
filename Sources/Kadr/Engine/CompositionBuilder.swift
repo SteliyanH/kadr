@@ -49,7 +49,10 @@ internal enum CompositionBuilder {
     ) -> Route {
         let compositorWork = multiInputCompositor != nil || !videoEffects.isEmpty || hasDirectLayerWork(clips)
         if usesMultiTrackPath(clips) { return .multiTrack(inCompositor: compositorWork) }
-        if clips.contains(where: { $0 is Transition }) { return .transitions(inCompositor: compositorWork) }
+        if clips.contains(where: { $0 is any TransitionClip }) {
+            // A custom transition is drawn by the compositor.
+            return .transitions(inCompositor: compositorWork || clips.contains { $0 is EffectTransition })
+        }
         return compositorWork ? .multiTrack(inCompositor: true) : .simple
     }
 
@@ -61,10 +64,10 @@ internal enum CompositionBuilder {
     /// transitions route every clip is inserted directly.
     static func hasDirectLayerWork(_ clips: [any Clip]) -> Bool {
         let chained = clips.filter { $0.startTime == nil && !($0 is Track) }
-        let separately = usesMultiTrackPath(clips) && chained.contains { $0 is Transition }
+        let separately = usesMultiTrackPath(clips) && chained.contains { $0 is any TransitionClip }
         var direct = separately ? [] : chained
         direct += clips.filter { $0.startTime != nil && !($0 is Track) }
-        for case let track as Track in clips where !track.clips.contains(where: { $0 is Transition || $0 is Track }) {
+        for case let track as Track in clips where !track.clips.contains(where: { $0 is any TransitionClip || $0 is Track }) {
             // A Track drawn directly takes its effects in the compositor.
             if !track.effects.isEmpty { return true }
             direct += track.clips
@@ -122,7 +125,7 @@ internal enum CompositionBuilder {
     /// a known duration". Export, preview and thumbnails all build here, and all of
     /// them are async, so the length is read here instead.
     static func resolvingUntrimmedDurations(in clips: [any Clip]) async throws -> [any Clip] {
-        guard clips.contains(where: { $0 is Transition }) else { return clips }
+        guard clips.contains(where: { $0 is any TransitionClip }) else { return clips }
         var resolved: [any Clip] = []
         resolved.reserveCapacity(clips.count)
         for clip in clips {
@@ -235,7 +238,7 @@ internal enum CompositionBuilder {
             var insertion: CMTime = .zero
             var chainAnimations: [ClipAnimationInfo] = []
 
-            if chained.contains(where: { $0 is Transition }) {
+            if chained.contains(where: { $0 is any TransitionClip }) {
                 // v0.7: chain has transitions. Pre-render the full chain to a temp .mp4
                 // (mirroring the v0.6 tier-4c Tracks-with-transitions pattern), then
                 // insert that single piece on the main track at t=0. The pre-render
@@ -306,7 +309,7 @@ internal enum CompositionBuilder {
             var parallelAnimations: [ClipAnimationInfo] = []
 
             if let track = clip as? Track {
-                if track.clips.contains(where: { $0 is Transition || $0 is Track }) {
+                if track.clips.contains(where: { $0 is any TransitionClip || $0 is Track }) {
                     // Track contains transitions or nested Tracks — recursive composition.
                     // Pre-render the Track's content to a temp .mp4, then insert that file as a single piece on the
                     // parallel track. The pre-render captures both video and audio, so the
@@ -672,11 +675,11 @@ internal enum CompositionBuilder {
     /// Costs one extra encode for each laid-out clip in such a chain. Chains without
     /// transitions, and clips without layout, are returned untouched.
     static func bakingLayout(in clips: [any Clip], preset: Preset) async throws -> [any Clip] {
-        guard clips.contains(where: { $0 is Transition }) else { return clips }
+        guard clips.contains(where: { $0 is any TransitionClip }) else { return clips }
         var baked: [any Clip] = []
         baked.reserveCapacity(clips.count)
         for clip in clips {
-            let isChainedClip = !(clip is Transition) && !(clip is Track) && clip.startTime == nil
+            let isChainedClip = !(clip is any TransitionClip) && !(clip is Track) && clip.startTime == nil
             if isChainedClip && clip.hasAnimationOrLayout {
                 let url = try await preRenderClipsToTempFile(clips: [clip], preset: preset)
                 // Trimmed to the original length: transitions need a known duration,
@@ -897,13 +900,15 @@ internal enum CompositionBuilder {
 
         // 4. Build the videoComposition with per-segment instructions
         let orientations = await OrientationSchedule.load(for: composition)
+        var customTransitions: [CustomTransitionWork] = []
         let videoComposition = buildVideoComposition(
             placements: placements,
             videoTracks: videoTracks,
             preset: preset,
             orientations: orientations,
             totalDuration: totalDuration,
-            cropRect: cropRect
+            cropRect: cropRect,
+            customTransitions: &customTransitions
         )
         if runsInCompositor {
             let setup = effectSetup(renderSize: videoComposition.renderSize, preset: preset)
@@ -912,7 +917,8 @@ internal enum CompositionBuilder {
                 multiInputCompositor: multiInputCompositor,
                 compositorWindow: compositorWindow,
                 layerWork: try await resolved(layerWork, tracks: videoTracks, orientations: orientations, setup: setup),
-                videoEffects: try await preparedVideoEffects(videoEffects, duration: totalDuration, setup: setup)
+                videoEffects: try await preparedVideoEffects(videoEffects, duration: totalDuration, setup: setup),
+                customTransitions: customTransitions
             )
         }
 
@@ -952,27 +958,23 @@ internal enum CompositionBuilder {
     // dissolve: clips overlap by `duration`; outgoingTail == incomingHead == overlap == duration
     // fade:     no overlap; each side gets duration/2 within its own clip; tail/head don't share time
 
-    private static func overlap(during transition: Transition) -> CMTime {
+    private static func overlap(during transition: any TransitionClip) -> CMTime {
         transition.timelineOverlap
     }
 
-    private static func outgoingTail(of transition: Transition) -> CMTime {
-        switch transition {
-        case .dissolve(let d): return d
-        case .fade(let d):     return CMTimeMultiplyByRatio(d, multiplier: 1, divisor: 2)
-        case .slide(_, let d): return d
-        }
+    private static func outgoingTail(of transition: any TransitionClip) -> CMTime {
+        transition.sideLength
     }
 
-    private static func incomingHead(of transition: Transition) -> CMTime {
-        outgoingTail(of: transition)
+    private static func incomingHead(of transition: any TransitionClip) -> CMTime {
+        transition.sideLength
     }
 
     // MARK: - Transition planning
 
     private struct PlannedItem {
         let clip: any Clip
-        let transitionAfter: Transition?
+        let transitionAfter: (any TransitionClip)?
     }
 
     private struct Plan {
@@ -982,15 +984,15 @@ internal enum CompositionBuilder {
     private struct Placement {
         let trackIndex: Int
         let timeRange: CMTimeRange
-        let transitionAfter: Transition?
+        let transitionAfter: (any TransitionClip)?
     }
 
     private static func planTransitions(clips: [any Clip]) throws -> Plan {
         // Validate: cannot start or end with a transition; cannot have two adjacent transitions
-        if clips.first is Transition {
+        if clips.first is any TransitionClip {
             throw KadrError.invalidTransition("Composition cannot begin with a transition")
         }
-        if clips.last is Transition {
+        if clips.last is any TransitionClip {
             throw KadrError.invalidTransition("Composition cannot end with a transition")
         }
 
@@ -998,15 +1000,15 @@ internal enum CompositionBuilder {
         var i = 0
         while i < clips.count {
             let current = clips[i]
-            if current is Transition {
+            if current is any TransitionClip {
                 throw KadrError.invalidTransition("Two transitions cannot be adjacent")
             }
 
             let next = i + 1 < clips.count ? clips[i + 1] : nil
-            if let transition = next as? Transition {
+            if let transition = next as? any TransitionClip {
                 // All three transition kinds are now implemented.
 
-                guard let following = i + 2 < clips.count ? clips[i + 2] : nil, !(following is Transition) else {
+                guard let following = i + 2 < clips.count ? clips[i + 2] : nil, !(following is any TransitionClip) else {
                     throw KadrError.invalidTransition("Transition must sit between two media clips")
                 }
                 if CMTimeCompare(transition.duration, .zero) <= 0 {
@@ -1052,7 +1054,8 @@ internal enum CompositionBuilder {
         multiInputCompositor: (any MultiInputCompositor)?,
         compositorWindow: CMTimeRange?,
         layerWork: [CMPersistentTrackID: [LayerWork]],
-        videoEffects: GroupEffects?
+        videoEffects: GroupEffects?,
+        customTransitions: [CustomTransitionWork]
     ) {
         videoComposition.instructions = videoComposition.instructions.map { plain in
             let instruction = KadrVideoCompositionInstruction()
@@ -1062,6 +1065,7 @@ internal enum CompositionBuilder {
             instruction.compositorWindow = compositorWindow
             instruction.layerWork = layerWork
             instruction.videoEffects = videoEffects
+            instruction.customTransition = customTransitions.first { $0.range == plain.timeRange }
             // Layer instructions list the top layer first; the compositor takes its
             // inputs bottom first.
             instruction.setRequiredSourceTrackIDs(instruction.layerInstructions.reversed().map(\.trackID))
@@ -1076,7 +1080,8 @@ internal enum CompositionBuilder {
         preset: Preset,
         orientations: OrientationSchedule,
         totalDuration: CMTime,
-        cropRect: CGRect? = nil
+        cropRect: CGRect? = nil,
+        customTransitions: inout [CustomTransitionWork]
     ) -> AVMutableVideoComposition {
         let videoComposition = AVMutableVideoComposition()
         videoComposition.renderSize = cropRect?.size ?? preset.resolution
@@ -1114,7 +1119,22 @@ internal enum CompositionBuilder {
             if let outgoing = placement.transitionAfter, let next = nextPlacement {
                 let incomingTrack = videoTracks[next.trackIndex]
 
-                switch outgoing {
+                if let custom = outgoing as? EffectTransition {
+                    // One overlapping segment, both layers as they are; the compositor
+                    // draws the two through the effect.
+                    let xRange = CMTimeRange(start: soloEnd, duration: custom.duration)
+                    let inst = AVMutableVideoCompositionInstruction()
+                    inst.timeRange = xRange
+                    inst.layerInstructions = [
+                        makeLayerInstruction(for: track, preset: preset, orientations: orientations, cropTransform: cropTransform),
+                        makeLayerInstruction(for: incomingTrack, preset: preset, orientations: orientations, cropTransform: cropTransform),
+                    ]
+                    instructions.append(inst)
+                    customTransitions.append(CustomTransitionWork(
+                        range: xRange, outgoing: track.trackID, incoming: incomingTrack.trackID, effect: custom.effect
+                    ))
+                } else if let builtIn = outgoing as? Transition {
+                switch builtIn {
                 case .dissolve:
                     // Single overlapping cross-fade segment
                     let xRange = CMTimeRange(start: soloEnd, duration: outgoing.duration)
@@ -1175,6 +1195,7 @@ internal enum CompositionBuilder {
 
                     inst.layerInstructions = [outLayer, inLayer]
                     instructions.append(inst)
+                }
                 }
             }
         }

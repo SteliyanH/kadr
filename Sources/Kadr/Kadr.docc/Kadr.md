@@ -82,6 +82,8 @@ let url = try await Video {
 
 - ``Transition``
 - ``SlideDirection``
+- ``EffectTransition``
+- ``TransitionEffect``
 
 ### Layout
 

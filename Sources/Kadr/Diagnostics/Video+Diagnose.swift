@@ -84,7 +84,7 @@ extension Video {
         clips.enumerated().flatMap { index, clip -> [(clip: any Clip, path: [Int])] in
             let path = prefix + [index]
             if let track = clip as? Track { return mediaClips(in: track.clips, under: path) }
-            if clip is Transition { return [] }
+            if clip is any TransitionClip { return [] }
             return [(clip, path)]
         }
     }

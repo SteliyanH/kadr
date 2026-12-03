@@ -114,6 +114,7 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
         // drawn through its layer instruction first (orientation, fill, crop, clip
         // transforms, opacity), as the built-in compositor would.
         var images: [CIImage] = []
+        var drawnTrackIDs: [CMPersistentTrackID] = []
         let trackIDs = (instruction?.requiredSourceTrackIDs ?? []).compactMap { $0 as? CMPersistentTrackID }
         for trackID in trackIDs {
             if let range = instruction?.contentRanges[trackID],
@@ -134,6 +135,13 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
                 image = effects.apply(to: image, at: request.compositionTime, renderSize: renderContext.size)
             }
             images.append(image)
+            drawnTrackIDs.append(trackID)
+        }
+
+        // A custom transition draws its two tracks into one image, where the outgoing
+        // one was in the stack.
+        if let transition = instruction?.customTransition {
+            images = transition.draw(images, trackIDs: drawnTrackIDs, at: request.compositionTime, renderSize: renderContext.size)
         }
 
         // Run the user's (or default) compositor.
@@ -221,6 +229,9 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
     /// video. Added in 1.5.
     var trackEffects: [CMPersistentTrackID: GroupEffects] = [:]
     var videoEffects: GroupEffects?
+
+    /// The custom transition this instruction draws, if it's one. Added in 1.5.
+    var customTransition: CustomTransitionWork?
 
     /// Track IDs whose source frames the custom compositor needs at request time.
     /// Backing storage for the read-only base-class `requiredSourceTrackIDs` property;
