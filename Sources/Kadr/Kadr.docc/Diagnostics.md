@@ -25,7 +25,6 @@ for diagnostic in await video.diagnose() {
 ```
 warning [frameRateDowngrade] clip [0]: beach.mov is 59.94 fps and the export is 30 fps, so frames are dropped and motion is less smooth. Fix: Export at its rate with .preset(.custom(width: 1080, height: 1920, frameRate: 60, codec: .hevc)).
 info [aspectFillCrop] clip [0]: beach.mov is 1920×1080 and the export is 1080×1920, so filling the frame crops 68% of it. Fix: Choose a preset of its shape, or show all of it with .transform(Transform(scale: 0.32)).
-info [filterPreRender] clip [2]: This clip's filters are rendered in a pass of their own before the export, which costs one extra encode.
 ```
 
 It reads only metadata (the clip tree, and each source's tracks, format descriptions and
@@ -41,12 +40,15 @@ read is itself a diagnostic.
 | ``Diagnostic/Kind/frameRateDowngrade`` | warning | A source shows more frames a second than the preset exports, after speed: a 60 fps clip at `.speed(0.5)` fits a 30 fps export |
 | ``Diagnostic/Kind/variableFrameRate`` | warning | A source's frames aren't evenly spaced, as a phone records in low light |
 | ``Diagnostic/Kind/hdrToSDR`` | warning | A source is HDR (HLG or PQ). kadr exports SDR, so it's converted. |
-| ``Diagnostic/Kind/ignoredCompositor`` | warning | ``Video/compositor(_:)-(MultiInputCompositor)`` is set, but every clip plays on one track with transitions, so it never runs |
 | ``Diagnostic/Kind/aspectFillCrop`` | info | A source's shape differs from the preset's by more than 10%, so filling the frame crops it. Not reported for a clip with a transform. |
-| ``Diagnostic/Kind/filterPreRender`` | info | A clip's filters or compositors cost an extra encode, which since 1.5 happens only in a sequence with transitions |
 
 A source used by several clips is reported once per check, at the first clip that uses
 it.
+
+Two kinds kadr 1.4 reported are no longer reported, because since 1.5 there is nothing
+to report: ``Diagnostic/Kind/filterPreRender`` (clip filters now run per frame, with no
+extra encode) and ``Diagnostic/Kind/ignoredCompositor`` (a video's compositor now runs
+on every composition).
 
 ## Reading the result
 

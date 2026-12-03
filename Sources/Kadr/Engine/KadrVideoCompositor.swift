@@ -41,8 +41,8 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
     private var renderContext: AVVideoCompositionRenderContext?
     private var shouldCancelAllRequests = false
     /// No working colour space: filters see the decoded, gamma-encoded values, as they
-    /// did in `FilterProcessor`'s pre-render pass and as AVFoundation's own compositor
-    /// blends them. `CIColorCube` filters (`LUT`, `ChromaKey`) are defined on encoded
+    /// did in the pre-render pass kadr used before 1.5 and as AVFoundation's own
+    /// compositor blends them. `CIColorCube` filters (`LUT`, `ChromaKey`) are defined on encoded
     /// values, so in a linear working space they shift colours, and a chroma key leaves
     /// a fifth of a green screen behind. Colour management is planned for 1.6.
     private let ciContext = CIContext(options: [.workingColorSpace: NSNull()])
