@@ -110,6 +110,11 @@ public struct VideoClip: Clip, Sendable {
     /// ``filters``. Set via ``compositor(_:)-(Compositor)`` or ``compositor(_:)-((CIImage,CompositorContext)->CIImage)``.
     public internal(set) var compositors: [any Compositor]
 
+    /// Effects applied to this clip in the order they were added, after ``filters``
+    /// and ``compositors``. Set via ``effect(_:)``, ``crop(at:size:anchor:)`` and
+    /// ``mask(_:)-(CIImage)``. Added in 1.5.
+    public internal(set) var effects: [any VideoEffect]
+
     /// Stable identifier for addressing this clip across reorders or trims, set via
     /// ``id(_:)``. `nil` if no ID has been assigned.
     public internal(set) var clipID: ClipID?
@@ -203,6 +208,7 @@ public struct VideoClip: Clip, Sendable {
         self.filterIDs = []
         self.filterAnimations = []
         self.compositors = []
+        self.effects = []
         self.clipID = nil
         self.startTime = nil
         self.transform = nil
@@ -258,6 +264,7 @@ public struct VideoClip: Clip, Sendable {
             self.filterAnimations = Array(repeating: nil, count: filters.count)
         }
         self.compositors = compositors
+        self.effects = []
         self.clipID = clipID
         self.startTime = startTime
         self.transform = transform
@@ -523,14 +530,20 @@ public struct VideoClip: Clip, Sendable {
     /// the same coordinate system as overlays. Default `anchor` is `.center` so the
     /// most common case — "crop to the middle X%" — reads naturally.
     ///
-    /// **Implementation:** wraps a built-in ``Compositor`` (internal `CropCompositor`)
-    /// and appends it to the clip's compositor list. Multiple `.crop` calls accumulate
+    /// **Implementation:** appends a ``CropEffect`` to the clip's ``effects`` (before
+    /// 1.5, an anonymous compositor). Multiple `.crop` calls accumulate
     /// — each subsequent crop further crops the result of the previous, in declaration
     /// order. If the crop's aspect ratio doesn't match the source frame's, the cropped
     /// region is stretched to fill (no letterbox). For aspect-preserved letterbox or
     /// composition-wide cropping, use ``Video/crop(at:size:anchor:)``.
     public func crop(at position: Position, size: Size, anchor: Anchor = .center) -> VideoClip {
-        compositor(CropCompositor(position: position, size: size, anchor: anchor))
+        effect(CropEffect(position: position, size: size, anchor: anchor))
+    }
+
+    /// Adds a ``VideoEffect`` to this clip. Effects run per frame, after the clip's
+    /// ``filters`` and ``compositors``, in the order they were added. Added in 1.5.
+    public func effect(_ effect: any VideoEffect) -> VideoClip {
+        with { $0.effects.append(effect) }
     }
 
     /// Mask this clip with an alpha mask image. Pixels under fully-opaque mask alpha
@@ -545,11 +558,11 @@ public struct VideoClip: Clip, Sendable {
     /// **Sizing**: the mask is stretched to fit each frame's extent. Authoring masks at
     /// the composition's preset resolution avoids distortion when aspect ratios differ.
     ///
-    /// **Implementation**: wraps a built-in ``Compositor`` (internal `MaskCompositor`)
-    /// using `CIBlendWithAlphaMask`. Multiple `.mask` calls accumulate; each subsequent
+    /// **Implementation**: appends a ``MaskEffect`` to the clip's ``effects`` (before
+    /// 1.5, an anonymous compositor). Multiple `.mask` calls accumulate; each subsequent
     /// mask further restricts the visible region (logical AND of mask alphas).
     public func mask(_ mask: CIImage) -> VideoClip {
-        compositor(MaskCompositor(mask: mask))
+        effect(MaskEffect(mask: mask))
     }
 
     /// Mask this clip with a `PlatformImage` (UIImage / NSImage). Convenience overload —

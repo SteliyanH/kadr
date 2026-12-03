@@ -61,6 +61,10 @@ public struct TitleSequence: Clip, Sendable {
     /// Set via ``opacity(_:animation:)``. Added in v0.8.
     public let opacityAnimation: Animation<Double>?
 
+    /// Effects applied to this clip in the order they were added. Set via
+    /// ``effect(_:)``. Added in 1.5.
+    public let effects: [any VideoEffect]
+
     public var duration: CMTime { _duration }
 
     /// Title with a `TimeInterval` duration.
@@ -95,6 +99,7 @@ public struct TitleSequence: Clip, Sendable {
         self.transformAnimation = nil
         self.opacity = nil
         self.opacityAnimation = nil
+        self.effects = []
     }
 
     internal init(
@@ -107,7 +112,8 @@ public struct TitleSequence: Clip, Sendable {
         transform: Transform? = nil,
         transformAnimation: Animation<Transform>? = nil,
         opacity: Double? = nil,
-        opacityAnimation: Animation<Double>? = nil
+        opacityAnimation: Animation<Double>? = nil,
+        effects: [any VideoEffect]
     ) {
         self.text = text
         self.style = style
@@ -119,18 +125,25 @@ public struct TitleSequence: Clip, Sendable {
         self.transformAnimation = transformAnimation
         self.opacity = opacity
         self.opacityAnimation = opacityAnimation
+        self.effects = effects
+    }
+
+    /// Adds a ``VideoEffect`` to this title. Effects run per frame in the order they
+    /// were added, on the rendered title, before it's placed. Added in 1.5.
+    public func effect(_ effect: any VideoEffect) -> TitleSequence {
+        TitleSequence(text: text, duration: _duration, style: style, backgroundColor: backgroundColor, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects + [effect])
     }
 
     /// Assign a stable identifier so callers can address this clip by ID across reorders
     /// or trims. See ``ClipID`` for guidelines on choosing IDs.
     public func id(_ id: ClipID) -> TitleSequence {
-        TitleSequence(text: text, duration: _duration, style: style, backgroundColor: backgroundColor, clipID: id, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation)
+        TitleSequence(text: text, duration: _duration, style: style, backgroundColor: backgroundColor, clipID: id, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects)
     }
 
     /// Pin this clip to an explicit composition start time. See ``Clip/startTime`` for
     /// the contract.
     public func at(time: CMTime) -> TitleSequence {
-        TitleSequence(text: text, duration: _duration, style: style, backgroundColor: backgroundColor, clipID: clipID, startTime: time, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation)
+        TitleSequence(text: text, duration: _duration, style: style, backgroundColor: backgroundColor, clipID: clipID, startTime: time, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects)
     }
 
     /// Pin this clip to an explicit composition start time, in seconds.
@@ -142,22 +155,22 @@ public struct TitleSequence: Clip, Sendable {
     /// ``Kadr/Transform`` and ``Kadr/VideoClip/transform(_:)`` for the contract.
     /// Added in v0.8.
     public func transform(_ transform: Transform) -> TitleSequence {
-        TitleSequence(text: text, duration: _duration, style: style, backgroundColor: backgroundColor, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation)
+        TitleSequence(text: text, duration: _duration, style: style, backgroundColor: backgroundColor, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects)
     }
 
     /// Apply a per-clip transform with a clip-relative keyframe animation. Added in v0.8.
     public func transform(_ base: Transform, animation: Animation<Transform>) -> TitleSequence {
-        TitleSequence(text: text, duration: _duration, style: style, backgroundColor: backgroundColor, clipID: clipID, startTime: startTime, transform: base, transformAnimation: animation, opacity: opacity, opacityAnimation: opacityAnimation)
+        TitleSequence(text: text, duration: _duration, style: style, backgroundColor: backgroundColor, clipID: clipID, startTime: startTime, transform: base, transformAnimation: animation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects)
     }
 
     /// Set this clip's opacity in `0...1`. Added in v0.8.
     public func opacity(_ opacity: Double) -> TitleSequence {
-        TitleSequence(text: text, duration: _duration, style: style, backgroundColor: backgroundColor, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation)
+        TitleSequence(text: text, duration: _duration, style: style, backgroundColor: backgroundColor, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects)
     }
 
     /// Animate this clip's opacity over its lifetime. Added in v0.8.
     public func opacity(_ base: Double, animation: Animation<Double>) -> TitleSequence {
-        TitleSequence(text: text, duration: _duration, style: style, backgroundColor: backgroundColor, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: base, opacityAnimation: animation)
+        TitleSequence(text: text, duration: _duration, style: style, backgroundColor: backgroundColor, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: base, opacityAnimation: animation, effects: effects)
     }
 
     /// Render the title to a `PlatformImage` at the given render size.

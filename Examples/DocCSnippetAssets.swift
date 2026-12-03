@@ -1,3 +1,4 @@
+import CoreMedia
 import Foundation
 import Kadr
 
@@ -16,6 +17,11 @@ let b = URL(fileURLWithPath: "/tmp/b.mov")
 let lutURL = URL(fileURLWithPath: "/tmp/grade.cube")
 let beachURL = URL(fileURLWithPath: "/tmp/beach.mov")
 let sunsetURL = URL(fileURLWithPath: "/tmp/sunset.mov")
+
+/// Stands in for an analysis an article's effect runs in `prepare`.
+func findSubject(in url: URL, during range: CMTimeRange?) async throws -> CGRect {
+    CGRect(x: 0, y: 0, width: 100, height: 100)
+}
 
 var heroImage: PlatformImage { ReadmeArt.scene(0) }
 var first: PlatformImage { ReadmeArt.scene(0) }

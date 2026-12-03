@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+
+- **`VideoEffect`**: code that changes a clip's frames, run per frame in the
+  compositor. Attach one with `.effect(_:)` on `VideoClip`, `ImageClip` or
+  `TitleSequence`. An effect is prepared once, asynchronously, for each clip it's
+  on (`prepare(for:in:)` gets the clip's ID, length and source), and returns a
+  `VideoEffectRenderer` that draws each frame. A stateless effect is its own
+  renderer. A new article, "Video Effects", covers it.
+- **Effect identity**: `EffectTypeID` and `IdentifiedEffect`, an effect that can
+  be saved because it names its type and is `Codable`.
+- **`CropEffect` and `MaskEffect`**: `VideoClip.crop(at:size:anchor:)` and
+  `mask(_:)` now add these public, readable effects to the clip's `effects`,
+  where they used to add anonymous compositors to `compositors`. So a crop can
+  be saved with a project.
+- `Position`, `Size` and `Anchor` are `Codable`.
+
 ### Changed
 
 - **Clip filters and compositors run per frame in kadr's compositor**, instead

@@ -15,7 +15,7 @@ struct ClipCropTests {
     @Test func cropAppendsACompositor() {
         let url = URL(fileURLWithPath: "/tmp/x.mov")
         let clip = VideoClip(url: url).crop(at: .center, size: .normalized(width: 0.5, height: 0.5))
-        #expect(clip.compositors.count == 1)
+        #expect(clip.effects.count == 1)
     }
 
     @Test func cropPreservesPriorCompositors() {
@@ -23,7 +23,8 @@ struct ClipCropTests {
         let clip = VideoClip(url: url)
             .compositor { image, _ in image }   // a closure compositor
             .crop(at: .center, size: .normalized(width: 0.8, height: 0.8))
-        #expect(clip.compositors.count == 2)
+        #expect(clip.compositors.count == 1)   // the closure
+        #expect(clip.effects.count == 1)       // since 1.5 crop and mask are effects
     }
 
     @Test func multipleCropsAccumulate() {
@@ -31,7 +32,7 @@ struct ClipCropTests {
         let clip = VideoClip(url: url)
             .crop(at: .center, size: .normalized(width: 0.5, height: 0.5))
             .crop(at: .center, size: .normalized(width: 0.5, height: 0.5))
-        #expect(clip.compositors.count == 2)
+        #expect(clip.effects.count == 2)
     }
 
     @Test func cropSurvivesModifierChain() {
@@ -43,8 +44,8 @@ struct ClipCropTests {
             .speed(.flat(2.0))
             .filter(.brightness(0.1))
             .id("hero")
-        // Crop compositor sits in the compositors array; subsequent modifiers preserve it.
-        #expect(clip.compositors.count == 1)
+        // The crop sits in the effects array (compositors before 1.5); later modifiers preserve it.
+        #expect(clip.effects.count == 1)
         #expect(clip.clipID == ClipID("hero"))
     }
 
@@ -54,7 +55,7 @@ struct ClipCropTests {
         // is internal — engine-side coverage handles the geometry.)
         let url = URL(fileURLWithPath: "/tmp/x.mov")
         let clip = VideoClip(url: url).crop(at: .center, size: .normalized(width: 0.5, height: 0.5))
-        #expect(clip.compositors.count == 1)
+        #expect(clip.effects.count == 1)
     }
 
     // MARK: - Geometry sanity (via custom Compositor that mirrors the contract)

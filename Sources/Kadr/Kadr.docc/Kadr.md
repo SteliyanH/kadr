@@ -29,6 +29,7 @@ let url = try await Video {
 - <doc:Slideshows>
 - <doc:MultiTrackComposition>
 - <doc:KeyframeAnimation>
+- <doc:VideoEffects>
 - <doc:CustomCompositors>
 
 ### Essentials

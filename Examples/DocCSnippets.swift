@@ -562,6 +562,47 @@ func doccSnippet_Slideshows_6() async throws {
     _ = scored
 }
 
+// Kadr.docc/VideoEffects.md:14
+func doccSnippet_VideoEffects_1() async throws {
+    struct Grain: VideoEffect, VideoEffectRenderer {
+        var amount = 0.1
+
+        func render(_ image: CIImage, context: EffectContext) -> CIImage {
+            let noise = CIFilter(name: "CIRandomGenerator")!.outputImage!
+                .cropped(to: image.extent)
+                .applyingFilter("CIColorMatrix", parameters: [
+                    "inputAVector": CIVector(x: 0, y: 0, z: 0, w: amount),
+                ])
+            return noise.composited(over: image)
+        }
+    }
+
+    let video = Video {
+        VideoClip(url: clipURL).effect(Grain())
+        ImageClip(photo, duration: 3).effect(Grain(amount: 0.2))
+    }
+    _ = video
+}
+
+// Kadr.docc/VideoEffects.md:43
+func doccSnippet_VideoEffects_2() async throws {
+    struct FollowTheSubject: VideoEffect {
+        func prepare(for target: EffectTarget, in setup: EffectSetup) async throws -> any VideoEffectRenderer {
+            guard case .clip(let clip) = target, let source = clip.sourceURL else { return Crop(box: nil) }
+            let box = try await findSubject(in: source, during: clip.sourceTimeRange)
+            return Crop(box: box)
+        }
+
+        struct Crop: VideoEffectRenderer {
+            let box: CGRect?
+            func render(_ image: CIImage, context: EffectContext) -> CIImage {
+                guard let box else { return image }
+                return image.cropped(to: box)
+            }
+        }
+    }
+}
+
 // docs/llms.txt:9
 func llmsSnippet1() async throws {
     let url = try await Video {
