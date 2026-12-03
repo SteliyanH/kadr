@@ -1355,7 +1355,9 @@ covered by the existing `SimulatorOverlayExportTests` conditions.
 
 ## v1.5 — Open engine
 
-**Status:** RFC. No code yet. Written for 1.4; retargeted to 1.5 after 1.4.0 shipped `Video.diagnose()`.
+**Status:** Implemented on `develop` for 1.5 (#245–#252) and validated; see "As
+implemented" at the end of this section. Written for 1.4; retargeted to 1.5 after 1.4.0
+shipped `Video.diagnose()`.
 
 ### Motivation
 
@@ -1658,3 +1660,70 @@ Each step is its own PR and ships nothing public until it's tested. Steps 1 and 
   Only compositions that need the new path take it, and `KadrBenchmarks` gets a filtered-clip export to show it
   is faster than today's pre-render.
 - **Scope.** This is the largest change since 1.0. The order of work keeps each step shippable and reversible.
+
+### As implemented
+
+All six review decisions were taken as proposed. The work landed in eight PRs:
+
+| PR | Step | What |
+|---|---|---|
+| #245 | 1a | Clip filters and `Compositor`s run per frame in `KadrVideoCompositor` (`LayerWork`). A filtered clip exports in half the time. |
+| #246 | 1b | The transitions route draws in the compositor when it has work. `FilterProcessor` is deleted. |
+| #247 | 2a | `VideoEffect` on clips; `EffectTypeID`/`IdentifiedEffect`; `CropEffect`/`MaskEffect` |
+| #248 | 2b | `Track` and `Video` effects (`GroupEffects`) |
+| #249 | 3 | `TransitionEffect`/`EffectTransition`, with an internal `TransitionClip` for placement |
+| #250 | 4 | `RenderableClip`/`ClipFrameSource`; unknown clips throw |
+| #251 | 5 | `OverlayRenderable`/`OverlayFrameSource`; unknown overlays throw |
+| #252 | 6 | Loudness in core, with filters designed per sample rate, streaming |
+
+Where the code differs from the text above:
+
+- **No fourth builder.** The compositor path is the existing multi-track and
+  transitions builders with `KadrVideoCompositor` engaged (`Route.multiTrack(inCompositor:)`,
+  `.transitions(inCompositor:)`). The transitions route converts its built-in
+  instructions; their opacity and transform ramps are read back by `LayerGeometry`.
+- **The compositor has no working colour space.** In linear light, `CIColorCube`
+  filters (LUT, chroma key) see different values from the pre-render pass, and a key
+  left about a fifth of a green screen. Colour management is 1.6.
+- **Renderable clips use a placeholder**, not an empty source track: a one-frame black
+  movie at the clip's size, stretched to its duration. This removed the RFC's first risk
+  rather than testing it.
+- **`EffectTarget` declares `.track` and `.video` from 2a**, so the public enum didn't
+  grow after release.
+- **`ignoredCompositor` and `filterPreRender` are no longer reported**: neither can happen.
+- **Deferred: transitions inside multi-track pieces.** On the multi-track route, a chain
+  with transitions and a Track with transitions or Tracks are still built separately and
+  pre-rendered once each. Filters inside them no longer add encodes, but the piece's own
+  encode remains. Drawing those transitions natively on the multi-track route is a
+  performance follow-up, not needed for correctness or for any extension point.
+
+### Validation
+
+A throwaway package outside the repository, depending on kadr by path with a plain
+`import Kadr`, built the five things listed above:
+
+- a film grain that makes a noise texture on `EffectSetup.device` and is an `IdentifiedEffect`;
+- an effect that reads the clip's source frame in `prepare` and crops to the brighter half;
+- a gradient `RenderableClip`;
+- a wipe `EffectTransition`;
+- word-by-word captions as an `OverlayRenderable`.
+
+One export used all of them together (clip, Track and video effects, the wipe, the
+renderable clip and the captions), and it passed `diagnose()` with no errors. The
+exported length was right, the frames showed each piece, and preview built too.
+**Nothing needed `@testable` or internal access.**
+
+Two rough edges, both documented rather than changed:
+
+- In a file that also imports SwiftUI, `Anchor` is ambiguous, so an `Overlay`
+  conformance writes `Kadr.Anchor`.
+- A `RenderableClip` can't take `.effect(_:)` itself; put it in a `Track` and give the
+  Track the effects.
+
+### Before 1.5 ships
+
+- kadr-persistence 0.7 saves effects (`CropEffect`, `MaskEffect`, identified effects,
+  others preserved). With kadr 1.5 and kadr-persistence 0.6, a crop would be dropped on
+  save without a word.
+- kadr-audio 0.7.3 caps kadr below 1.5, and kadr-audio 0.8 aliases the loudness names to
+  kadr's. Otherwise kadr 1.5 and kadr-audio 0.7 would be ambiguous in one file.
