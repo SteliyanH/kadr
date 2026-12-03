@@ -75,6 +75,11 @@ let url = try await Video {
 
 - ``AudioTrack``
 - ``AudioTimePitchAlgorithm``
+- ``Loudness``
+- ``LoudnessMeasurement``
+- ``AudioFile``
+- ``AudioFileInfo``
+- ``AudioFileError``
 
 ### Captions
 
