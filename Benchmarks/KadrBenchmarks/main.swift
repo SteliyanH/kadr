@@ -84,6 +84,20 @@ do {
         try await exportOnce(Fixtures.keyframeHeavy(keyframes: 120, seconds: 5))
     })
 
+    // 1.5 — clip filters run per frame in the compositor instead of a pre-render
+    // that re-encoded the whole source first. The source is a real file, rendered
+    // once here, because filters only apply to a VideoClip; run this scenario
+    // before and after an engine change with --compare.
+    let filterSource = FileManager.default.temporaryDirectory
+        .appendingPathComponent("kadr-benchmark-filter-source-\(UUID().uuidString).mov")
+    defer { try? FileManager.default.removeItem(at: filterSource) }
+    _ = try await Fixtures.singleTrack(seconds: 5).export(to: filterSource)
+    results.append(try await harness.measure("filtered clip (5s, mono + contrast)") {
+        try await exportOnce(Video {
+            VideoClip(url: filterSource).filter(.mono).filter(.contrast(1.2))
+        }.preset(.reelsAndShorts))
+    })
+
     // v0.20 — the writer path. Paired deliberately with the session-path benchmark
     // above on the same fixture, because the question a maintainer will ask is not
     // "how fast is the writer" but "what does bitrate control cost". Reading the two

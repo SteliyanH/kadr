@@ -260,8 +260,9 @@ public struct Video: Sendable {
     /// .compositor(MultiplyBlend())
     /// ```
     ///
-    /// Single-track compositions ignore the compositor entirely — the v0.5 fast-path
-    /// pipeline doesn't engage it. See ``MultiInputCompositor``.
+    /// Since 1.5 it runs on a single-track composition too, except one whose clips
+    /// have transitions, where it's ignored (``Video/diagnose()`` reports it). See
+    /// ``MultiInputCompositor``.
     public func compositor(_ compositor: any MultiInputCompositor) -> Video {
         with {
     $0.multiInputCompositor = compositor

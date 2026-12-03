@@ -57,13 +57,15 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
         /// A source is HDR (HLG or PQ) and the export is SDR, so it's converted.
         public static let hdrToSDR = Kind(rawValue: "hdrToSDR")
         /// ``Video/compositor(_:)-(MultiInputCompositor)`` is set, but every clip plays
-        /// on one track, so the engine never runs it.
+        /// on one track with transitions, so the engine never runs it. (Before 1.5 a
+        /// single track without transitions didn't run it either.)
         public static let ignoredCompositor = Kind(rawValue: "ignoredCompositor")
         /// A source's shape differs from the preset's by more than 10%, so filling the
         /// frame crops it.
         public static let aspectFillCrop = Kind(rawValue: "aspectFillCrop")
         /// A clip's filters or compositors are rendered in a pass of their own before
-        /// the export: one extra encode.
+        /// the export: one extra encode. Since 1.5 only for a clip in a sequence with
+        /// transitions; everywhere else they run per frame in the compositor.
         public static let filterPreRender = Kind(rawValue: "filterPreRender")
     }
 
