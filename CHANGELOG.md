@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-03
+
 ### Added
 
 - **`Video.diagnose()`** reports, before rendering, what will make the export
