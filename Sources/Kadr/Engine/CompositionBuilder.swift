@@ -45,9 +45,11 @@ internal enum CompositionBuilder {
     /// route, or on the transitions route for a chain with transitions. Filters cost no
     /// pre-render, and the compositor runs whatever the shape of the composition.
     static func route(
-        for clips: [any Clip], multiInputCompositor: (any MultiInputCompositor)?, videoEffects: [any VideoEffect] = []
+        for clips: [any Clip], multiInputCompositor: (any MultiInputCompositor)?, videoEffects: [any VideoEffect] = [],
+        hasRenderableOverlays: Bool = false
     ) -> Route {
-        let compositorWork = multiInputCompositor != nil || !videoEffects.isEmpty || hasDirectLayerWork(clips)
+        let compositorWork = multiInputCompositor != nil || !videoEffects.isEmpty || hasRenderableOverlays
+            || hasDirectLayerWork(clips)
         if usesMultiTrackPath(clips) { return .multiTrack(inCompositor: compositorWork) }
         if clips.contains(where: { $0 is any TransitionClip }) {
             // A custom transition is drawn by the compositor.
@@ -82,7 +84,8 @@ internal enum CompositionBuilder {
         cropRect: CGRect? = nil,
         multiInputCompositor: (any MultiInputCompositor)? = nil,
         compositorWindow: CMTimeRange? = nil,
-        videoEffects: [any VideoEffect] = []
+        videoEffects: [any VideoEffect] = [],
+        renderableOverlays: [any OverlayRenderable] = []
     ) async throws -> CompositionResult {
         let clips = try await preparingRenderables(
             in: try await resolvingUntrimmedDurations(in: clips),
@@ -94,7 +97,10 @@ internal enum CompositionBuilder {
         // builder is the only one that produces a videoComposition with per-clip layer
         // instructions (which is where setTransform(_:at:) lives).
         let result: CompositionResult
-        switch route(for: clips, multiInputCompositor: multiInputCompositor, videoEffects: videoEffects) {
+        switch route(
+            for: clips, multiInputCompositor: multiInputCompositor, videoEffects: videoEffects,
+            hasRenderableOverlays: !renderableOverlays.isEmpty
+        ) {
         case .multiTrack(let inCompositor):
             result = try await buildMultiTrack(
                 clips: clips,
@@ -104,13 +110,14 @@ internal enum CompositionBuilder {
                 multiInputCompositor: multiInputCompositor,
                 compositorWindow: compositorWindow,
                 videoEffects: videoEffects,
+                renderableOverlays: renderableOverlays,
                 runsInCompositor: inCompositor
             )
         case .transitions(let inCompositor):
             result = try await buildWithTransitions(
                 clips: clips, audioTracks: audioTracks, preset: preset, cropRect: cropRect,
                 multiInputCompositor: multiInputCompositor, compositorWindow: compositorWindow,
-                videoEffects: videoEffects, runsInCompositor: inCompositor
+                videoEffects: videoEffects, renderableOverlays: renderableOverlays, runsInCompositor: inCompositor
             )
         case .simple:
             result = try await buildSimple(clips: clips, audioTracks: audioTracks, preset: preset, cropRect: cropRect)
@@ -219,6 +226,7 @@ internal enum CompositionBuilder {
         multiInputCompositor: (any MultiInputCompositor)? = nil,
         compositorWindow: CMTimeRange? = nil,
         videoEffects: [any VideoEffect] = [],
+        renderableOverlays: [any OverlayRenderable] = [],
         runsInCompositor: Bool = false
     ) async throws -> CompositionResult {
         let composition = AVMutableComposition()
@@ -485,6 +493,7 @@ internal enum CompositionBuilder {
             kadrInstruction.videoEffects = try await preparedVideoEffects(
                 videoEffects, duration: totalDuration, setup: setup
             )
+            kadrInstruction.overlays = try await preparedOverlays(renderableOverlays, duration: totalDuration, setup: setup)
             kadrInstruction.multiInputCompositor = multiInputCompositor
             kadrInstruction.compositorWindow = compositorWindow
             // Custom compositor needs to know which track IDs to pull source frames from,
@@ -568,6 +577,17 @@ internal enum CompositionBuilder {
         var group = GroupEffects(range: CMTimeRange(start: .zero, duration: duration), effects: effects, target: .video)
         try await group.prepare(in: setup)
         return group
+    }
+
+    /// Renderable overlays, prepared.
+    private static func preparedOverlays(
+        _ overlays: [any OverlayRenderable], duration: CMTime, setup: EffectSetup
+    ) async throws -> [PreparedOverlay] {
+        var prepared: [PreparedOverlay] = []
+        for overlay in overlays {
+            prepared.append(try await PreparedOverlay(overlay, duration: duration, setup: setup))
+        }
+        return prepared
     }
 
     /// What effects are prepared with: one per build, so per export, preview or
@@ -879,6 +899,7 @@ internal enum CompositionBuilder {
         multiInputCompositor: (any MultiInputCompositor)? = nil,
         compositorWindow: CMTimeRange? = nil,
         videoEffects: [any VideoEffect] = [],
+        renderableOverlays: [any OverlayRenderable] = [],
         runsInCompositor: Bool = false
     ) async throws -> CompositionResult {
         var layerWork: [CMPersistentTrackID: [LayerWork]] = [:]
@@ -973,6 +994,7 @@ internal enum CompositionBuilder {
                 compositorWindow: compositorWindow,
                 layerWork: try await resolved(layerWork, tracks: videoTracks, orientations: orientations, setup: setup),
                 videoEffects: try await preparedVideoEffects(videoEffects, duration: totalDuration, setup: setup),
+                overlays: try await preparedOverlays(renderableOverlays, duration: totalDuration, setup: setup),
                 customTransitions: customTransitions
             )
         }
@@ -1110,6 +1132,7 @@ internal enum CompositionBuilder {
         compositorWindow: CMTimeRange?,
         layerWork: [CMPersistentTrackID: [LayerWork]],
         videoEffects: GroupEffects?,
+        overlays: [PreparedOverlay],
         customTransitions: [CustomTransitionWork]
     ) {
         videoComposition.instructions = videoComposition.instructions.map { plain in
@@ -1120,6 +1143,7 @@ internal enum CompositionBuilder {
             instruction.compositorWindow = compositorWindow
             instruction.layerWork = layerWork
             instruction.videoEffects = videoEffects
+            instruction.overlays = overlays
             instruction.customTransition = customTransitions.first { $0.range == plain.timeRange }
             // Layer instructions list the top layer first; the compositor takes its
             // inputs bottom first.

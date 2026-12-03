@@ -657,6 +657,29 @@ func doccSnippet_VideoEffects_5() async throws {
     _ = video
 }
 
+// Kadr.docc/VideoEffects.md:159
+func doccSnippet_VideoEffects_6() async throws {
+    struct Elapsed: OverlayRenderable, OverlayFrameSource {
+        var position: Position = .normalized(x: 0.5, y: 0.9)
+        var size: Size?
+        var anchor: Kadr.Anchor = .center      // SwiftUI has an `Anchor` too
+        var opacity: Double = 1
+        var layerID: LayerID?
+
+        func prepare(in setup: EffectSetup) async throws -> any OverlayFrameSource { self }
+
+        func image(at time: CMTime, context: EffectContext) -> CIImage? {
+            CIFilter(name: "CITextImageGenerator", parameters: [
+                "inputText": String(format: "%.1f s", time.seconds),
+                "inputFontSize": 48,
+            ])?.outputImage
+        }
+    }
+
+    let video = Video { VideoClip(url: clipURL) }.overlay(Elapsed())
+    _ = video
+}
+
 // docs/llms.txt:9
 func llmsSnippet1() async throws {
     let url = try await Video {

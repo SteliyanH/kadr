@@ -41,7 +41,9 @@ internal enum PlaybackComposer {
             cropRect: cropRect,
             multiInputCompositor: video.multiInputCompositor,
             compositorWindow: video.compositorWindow,
-            videoEffects: video.effects
+            videoEffects: video.effects,
+            // Preview can't show Core Animation overlays, but the compositor's it can.
+            renderableOverlays: try video.partitionedOverlays().renderable
         )
 
         // Simple path: CompositionBuilder doesn't build a videoComposition when there are
