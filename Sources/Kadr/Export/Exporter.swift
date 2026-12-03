@@ -91,6 +91,7 @@ public final class Exporter: @unchecked Sendable {
                     }
 
                     // Multi-clip path
+                    let (builtInOverlays, renderableOverlays) = try Video.partition(overlays)
                     let result = try await CompositionBuilder.build(
                         from: clips,
                         audioTracks: audioTracks,
@@ -98,14 +99,15 @@ public final class Exporter: @unchecked Sendable {
                         cropRect: crop?.resolved(in: preset.resolution),
                         multiInputCompositor: multiInputCompositor,
                         compositorWindow: compositorWindow,
-                        videoEffects: effects
+                        videoEffects: effects,
+                        renderableOverlays: renderableOverlays
                     )
 
                     let stream = ExportEngine.export(
                         composition: result.composition,
                         audioMix: result.audioMix,
                         videoComposition: result.videoComposition,
-                        overlays: overlays,
+                        overlays: builtInOverlays,
                         crop: crop,
                         preset: preset,
                         captions: captions,

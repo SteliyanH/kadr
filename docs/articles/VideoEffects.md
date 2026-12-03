@@ -149,6 +149,43 @@ A clip type kadr can't render, one that isn't kadr's own and isn't a
 ``RenderableClip``, makes the export throw. Before 1.5 it was silently left out.
 ``Video/diagnose()`` reports it as ``Diagnostic/Kind/unsupportedClip``.
 
+## Overlays drawn by code
+
+An ``OverlayRenderable`` is an overlay whose image comes from code, frame by frame:
+animated captions, a live chart, a ticker. It's placed like any overlay, by its
+position, size (its image's own size if it has none), anchor, opacity and visibility
+range:
+
+```swift
+struct Elapsed: OverlayRenderable, OverlayFrameSource {
+    var position: Position = .normalized(x: 0.5, y: 0.9)
+    var size: Size?
+    var anchor: Kadr.Anchor = .center      // SwiftUI has an `Anchor` too
+    var opacity: Double = 1
+    var layerID: LayerID?
+
+    func prepare(in setup: EffectSetup) async throws -> any OverlayFrameSource { self }
+
+    func image(at time: CMTime, context: EffectContext) -> CIImage? {
+        CIFilter(name: "CITextImageGenerator", parameters: [
+            "inputText": String(format: "%.1f s", time.seconds),
+            "inputFontSize": 48,
+        ])?.outputImage
+    }
+}
+
+let video = Video { VideoClip(url: clipURL) }.overlay(Elapsed())
+```
+
+In a file that also imports SwiftUI, write `Kadr.Anchor`: SwiftUI has a type of the
+same name.
+
+It's drawn in kadr's compositor, so it shows in previews, works with a bitrate set by
+``Video/quality(_:)``, and exports on the iOS Simulator. Until kadr 1.6 it's drawn
+below the built-in overlays (text, image and sticker), whatever the order they were
+added in. An overlay of a type kadr can't draw makes the export throw, and
+``Video/diagnose()`` reports it as ``Diagnostic/Kind/unsupportedOverlay``.
+
 ## Saving effects
 
 An effect that can be saved with a project conforms to ``IdentifiedEffect``: it gives
@@ -177,6 +214,11 @@ the clip's `effects`.
 
 - ``RenderableClip``
 - ``ClipFrameSource``
+
+### Overlays drawn by code
+
+- ``OverlayRenderable``
+- ``OverlayFrameSource``
 
 ### Identity
 

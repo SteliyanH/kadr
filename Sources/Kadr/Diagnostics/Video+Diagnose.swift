@@ -34,7 +34,18 @@ extension Video {
             found.append((diagnostic.clip?.path ?? [], diagnostic))
         }
 
-        if onIOSSimulator, !overlays.isEmpty {
+        for overlay in overlays where !(overlay is TextOverlay || overlay is ImageOverlay
+                                        || overlay is StickerOverlay || overlay is any OverlayRenderable) {
+            report(Diagnostic(
+                kind: .unsupportedOverlay, severity: .error,
+                message: "\(type(of: overlay)) isn't an overlay kadr can draw, so the export will throw.",
+                fix: "Conform it to OverlayRenderable to draw it, or use TextOverlay, ImageOverlay or StickerOverlay."
+            ))
+        }
+
+        // Only Core Animation overlays crash there; renderable ones are drawn by the compositor.
+        let coreAnimationOverlays = overlays.contains { $0 is TextOverlay || $0 is ImageOverlay || $0 is StickerOverlay }
+        if onIOSSimulator, coreAnimationOverlays {
             report(Diagnostic(
                 kind: .overlaysOnSimulator, severity: .error,
                 message: "This Video has overlays, and exporting overlays on the iOS Simulator throws: an Apple bug in the Simulator crashes Core Animation's overlay renderer.",

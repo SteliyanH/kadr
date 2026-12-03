@@ -49,6 +49,9 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
         /// A clip is of a type kadr can't render: not one of kadr's clips and not a
         /// ``RenderableClip``. The export will throw. Added in 1.5.
         public static let unsupportedClip = Kind(rawValue: "unsupportedClip")
+        /// An overlay is of a type kadr can't draw: not one of kadr's overlays and not
+        /// an ``OverlayRenderable``. The export will throw. Added in 1.5.
+        public static let unsupportedOverlay = Kind(rawValue: "unsupportedOverlay")
         /// The `Video` has overlays (or a watermark) and this is the iOS Simulator,
         /// where an overlay export throws. See <doc:KnownPlatformIssues>.
         public static let overlaysOnSimulator = Kind(rawValue: "overlaysOnSimulator")
