@@ -82,6 +82,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **A `UIImage` is drawn the way it's shown.** An `ImageClip`, image or
   sticker overlay, or image mask drew the image's stored pixels and ignored
   its `imageOrientation`, so a photo taken in portrait came out sideways.
+- **An `ImageClip`'s movie lives as long as the composition.** It was deleted
+  as soon as it was inserted, before the composition rendered; that worked
+  only because the asset already had the file open.
+- **The compositor's layer geometry is cached on its instruction.** The cache
+  was keyed by the instruction's address and never emptied, so it grew, and a
+  compositor that outlived one composition could read another's geometry at a
+  reused address.
 
 ## [1.4.0] - 2026-12-03
 
