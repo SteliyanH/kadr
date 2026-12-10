@@ -4,10 +4,11 @@ import Foundation
 import AVFoundation
 import CoreMedia
 
-/// Tier 4c tests — recursive composition for `Track {}` blocks containing transitions
-/// and / or nested Tracks. The engine pre-renders such Tracks to a temp `.mp4` (mirroring
-/// `FilterProcessor`'s pre-render pattern), then inserts the temp file as a single piece
-/// on the parent's parallel video track.
+/// Tier 4c tests — `Track {}` blocks containing transitions and / or nested Tracks.
+/// A Track that holds Tracks is pre-rendered to a temp `.mp4` and inserted as a single
+/// piece on the parent's parallel video track. Since 1.5 a chain or Track with
+/// transitions is drawn by the compositor from two tracks instead (`TransitionGroup`,
+/// covered in `TransitionGroupTests`).
 ///
 /// Pre-render is a real `AVAssetExportSession` round-trip — these tests therefore exercise
 /// the full export pipeline for the inner Track. Treat them as integration tests; they
@@ -36,9 +37,9 @@ struct MultiTrackRecursiveTests {
         #endif
     }
 
-    @Test func trackWithTransitionPreRendersAndComposes() async throws {
-        // Track with a transition inside — pre-renders to a temp .mp4 and the result
-        // is inserted as a single piece on the parallel video track at the parent level.
+    @Test func trackWithTransitionComposes() async throws {
+        // Track with a transition inside — laid out on two tracks of its own, drawn as
+        // one layer by the compositor.
         // Uses real video clips because the pre-render goes through AVAssetExportSession,
         // which rejects synthetic image-only compositions (-11838 "media not supported").
         let videoURL = try loadTestVideoURL()
@@ -55,16 +56,17 @@ struct MultiTrackRecursiveTests {
             audioTracks: [],
             preset: preset
         )
-        // Parent: 2 video tracks (chain + Track-as-one-piece).
+        // The chain's track, and the Track's two.
         let videoTracks = result.composition.tracks(withMediaType: .video)
-        #expect(videoTracks.count == 2)
+        #expect(videoTracks.count == 3)
+        let instruction = result.videoComposition?.instructions.first as? KadrVideoCompositionInstruction
+        #expect(instruction?.transitionGroups.count == 1)
     }
 
-    @Test func transitionsInChainAlongsideMultiTrackPreRenders() async throws {
+    @Test func transitionsInChainAlongsideMultiTrack() async throws {
         // v0.7 Tier 1 — chain has a transition AND multi-track parallel content is
         // present. Previously this combination threw KadrError.notYetImplemented.
-        // Now it pre-renders the chain (mirroring the Track-with-transitions pattern)
-        // and inserts the result as a single piece on the main video track.
+        // v0.7 pre-rendered the chain; since 1.5 the compositor draws it from two tracks.
         let videoURL = try loadTestVideoURL()
         let result = try await CompositionBuilder.build(
             from: [
@@ -76,9 +78,9 @@ struct MultiTrackRecursiveTests {
             audioTracks: [],
             preset: preset
         )
-        // Two parallel video tracks: chain (pre-rendered → 1 piece) + free-floater.
+        // The chain's two tracks, and the free-floater's.
         let videoTracks = result.composition.tracks(withMediaType: .video)
-        #expect(videoTracks.count == 2)
+        #expect(videoTracks.count == 3)
         // Total duration spans through the floater's tail (t=4s + 1s = 5s).
         let inst = result.videoComposition?.instructions.first as? AVMutableVideoCompositionInstruction
         #expect(inst != nil)

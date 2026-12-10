@@ -106,6 +106,31 @@ do {
         }.preset(.reelsAndShorts))
     })
 
+    // 1.5 — a chain with transitions next to a floating clip is drawn by the
+    // compositor, where it used to be exported to a file of its own first (and each
+    // laid-out clip in it before that).
+    let corner = Transform(center: .topRight, scale: 0.3, anchor: .topRight)
+    results.append(try await harness.measure("dissolve chain + floating clip (2x5s)") {
+        try await exportOnce(Video {
+            VideoClip(url: filterSource)
+            Transition.dissolve(duration: 0.5)
+            VideoClip(url: filterSource)
+            VideoClip(url: filterSource).trimmed(to: 0...2).at(time: 1).transform(corner)
+        }.preset(.reelsAndShorts))
+    })
+    let kenBurns = Transform.identity
+    results.append(try await harness.measure("Ken Burns, 3 clips + dissolves (3x5s)") {
+        try await exportOnce(Video {
+            for index in 0..<3 {
+                if index > 0 { Transition.dissolve(duration: 0.5) }
+                VideoClip(url: filterSource).transform(kenBurns, animation: .keyframes([
+                    .at(0, value: Transform(scale: 1.0)),
+                    .at(5, value: Transform(scale: 1.2)),
+                ]))
+            }
+        }.preset(.reelsAndShorts))
+    })
+
     // v0.20 — the writer path. Paired deliberately with the session-path benchmark
     // above on the same fixture, because the question a maintainer will ask is not
     // "how fast is the writer" but "what does bitrate control cost". Reading the two

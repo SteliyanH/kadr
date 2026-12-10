@@ -59,6 +59,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   whole source file, for preview and thumbnails as well as export. Exporting
   a filtered clip takes half the time it did. A chain with transitions and
   filters is drawn by the compositor too, transitions included.
+- **A chain or `Track` with transitions, next to parallel clips, is drawn by
+  the compositor** instead of being exported to a file of its own first and
+  inserted as one clip. That saves an encode per such piece, and per laid-out
+  clip in it. Transforms and Ken Burns in a chain with transitions no longer
+  cost an encode each. The frames are the same: each clip sits on black, and
+  the piece reaches a `Video` compositor as one image, as before. A `Track` that
+  holds Tracks is still exported first. A run whose clips are all muted no
+  longer ducks the background music, as on the other routes.
 - **A `Video` compositor runs on every composition.** `Video.compositor(_:)`
   was ignored unless the composition had parallel tracks.
 - **`diagnose()` no longer reports `filterPreRender` or `ignoredCompositor`**,
