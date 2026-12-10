@@ -214,27 +214,11 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
 
     // MARK: - Layer geometry
 
-    private struct GeometryKey: Hashable {
-        let instruction: ObjectIdentifier
-        let trackID: CMPersistentTrackID
-    }
-
-    /// Geometry read from each track's layer instruction. Keyed by the composition
-    /// instruction rather than the layer instruction, whose array may be handed out as
-    /// fresh copies. Only touched from `renderQueue`, which is serial.
-    private var geometryCache: [GeometryKey: LayerGeometry?] = [:]
-
     private func geometry(
         for trackID: CMPersistentTrackID,
         in instruction: KadrVideoCompositionInstruction
     ) -> LayerGeometry? {
-        let key = GeometryKey(instruction: ObjectIdentifier(instruction), trackID: trackID)
-        if let cached = geometryCache[key] { return cached }
-        let geometry = instruction.layerInstructions
-            .first { $0.trackID == trackID }
-            .map(LayerGeometry.init)
-        geometryCache[key] = geometry
-        return geometry
+        instruction.geometry(for: trackID)
     }
 }
 
@@ -296,5 +280,22 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
 
     func setRequiredSourceTrackIDs(_ trackIDs: [CMPersistentTrackID]) {
         _requiredSourceTrackIDs = trackIDs.map { NSNumber(value: $0) }
+    }
+
+    // MARK: - Layer geometry
+
+    private let geometryLock = NSLock()
+    private var geometryStore: [CMPersistentTrackID: LayerGeometry?] = [:]
+
+    /// Geometry read from a track's layer instruction, once per instruction. Held
+    /// here rather than on the compositor, so it lives and dies with the instruction:
+    /// a compositor that outlives one video composition can't read another's.
+    func geometry(for trackID: CMPersistentTrackID) -> LayerGeometry? {
+        geometryLock.withLock {
+            if let cached = geometryStore[trackID] { return cached }
+            let geometry = layerInstructions.first { $0.trackID == trackID }.map(LayerGeometry.init)
+            geometryStore[trackID] = geometry
+            return geometry
+        }
     }
 }
