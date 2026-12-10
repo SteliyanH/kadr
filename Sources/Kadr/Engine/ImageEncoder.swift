@@ -164,7 +164,7 @@ internal enum ImageEncoder {
             throw KadrError.exportFailed(underlying: NSError(domain: "Kadr", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to create CGContext"]))
         }
 
-        guard let cgImage = platformImageToCGImage(image) else {
+        guard let cgImage = image.uprightCGImage else {
             throw KadrError.exportFailed(underlying: NSError(domain: "Kadr", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to convert image to CGImage"]))
         }
 
@@ -188,15 +188,6 @@ internal enum ImageEncoder {
             x: (frame.width - drawn.width) / 2, y: (frame.height - drawn.height) / 2,
             width: drawn.width, height: drawn.height
         )
-    }
-
-    private static func platformImageToCGImage(_ image: PlatformImage) -> CGImage? {
-        #if canImport(UIKit)
-        return image.cgImage
-        #elseif canImport(AppKit)
-        var rect = NSRect(origin: .zero, size: image.size)
-        return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
-        #endif
     }
 
     private static func mergeVideoWithAudio(
