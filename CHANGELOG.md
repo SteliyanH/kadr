@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-10
+
 ### Added
 
 - **`VideoEffect`**: code that changes a clip's frames, run per frame in the
