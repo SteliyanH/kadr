@@ -36,8 +36,11 @@ import CoreGraphics
 /// - Inputs are in declaration order from the composition's `[any Clip]`. Earlier =
 ///   lower (background); later = higher (foreground). Custom compositors may use
 ///   different conventions internally, but Kadr passes them in declaration order.
-/// - When only one track is active at a frame, `images` has exactly one element.
-///   A single-element pass-through is the obvious default.
+/// - `images` holds only the clips playing at this frame, so an index is a position
+///   in the stack, not a fixed track: when a lower clip ends, the ones above it move
+///   down. When only one track is active, `images` has exactly one element, and a
+///   single-element pass-through is the obvious default. To blend one clip
+///   differently from the rest, draw that clip with a ``VideoEffect`` instead.
 /// - Each input arrives as the default compositor would draw it, in a frame of
 ///   `context.renderSize`: upright (a portrait iPhone clip is not sideways), scaled to
 ///   fill and centred, cropped, with its clip's transform, keyframes and opacity

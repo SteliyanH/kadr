@@ -104,6 +104,29 @@ internal enum CompositionBuilder {
         // transform-bearing single-track compositions through this path, since the multi-track
         // builder is the only one that produces a videoComposition with per-clip layer
         // instructions (which is where setTransform(_:at:) lives).
+        let files = TemporaryFiles()
+        let result = try await TemporaryFiles.$current.withValue(files) {
+            try await buildRouted(
+                clips: clips, audioTracks: audioTracks, preset: preset, cropRect: cropRect,
+                multiInputCompositor: multiInputCompositor, compositorWindow: compositorWindow,
+                videoEffects: videoEffects, renderableOverlays: renderableOverlays
+            )
+        }
+        files.attach(to: result.composition)
+        removeEmptyAudioTracks(from: result)
+        return result
+    }
+
+    private static func buildRouted(
+        clips: [any Clip],
+        audioTracks: [AudioTrack],
+        preset: Preset,
+        cropRect: CGRect?,
+        multiInputCompositor: (any MultiInputCompositor)?,
+        compositorWindow: CMTimeRange?,
+        videoEffects: [any VideoEffect],
+        renderableOverlays: [any OverlayRenderable]
+    ) async throws -> CompositionResult {
         let result: CompositionResult
         switch route(
             for: clips, multiInputCompositor: multiInputCompositor, videoEffects: videoEffects,
@@ -130,7 +153,6 @@ internal enum CompositionBuilder {
         case .simple:
             result = try await buildSimple(clips: clips, audioTracks: audioTracks, preset: preset, cropRect: cropRect)
         }
-        removeEmptyAudioTracks(from: result)
         return result
     }
 
@@ -2128,7 +2150,8 @@ internal enum CompositionBuilder {
             audioURL: nil,
             to: tempURL
         )
-        defer { try? FileManager.default.removeItem(at: tempURL) }
+        // Kept until the composition that reads it is released.
+        TemporaryFiles.current?.add(tempURL)
 
         let tempAsset = AVURLAsset(url: tempURL)
         let tempDuration = try await tempAsset.load(.duration)
