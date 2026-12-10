@@ -480,15 +480,6 @@ internal enum OverlayRenderer {
     }
 
     private static func cgImage(from image: PlatformImage, cache: CGImageCache) -> CGImage? {
-        cache.resolve(image, extractCGImage(from:))
-    }
-
-    private static func extractCGImage(from image: PlatformImage) -> CGImage? {
-        #if canImport(UIKit)
-        return image.cgImage
-        #elseif canImport(AppKit)
-        var rect = CGRect(origin: .zero, size: image.size)
-        return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
-        #endif
+        cache.resolve(image) { $0.uprightCGImage }
     }
 }

@@ -49,17 +49,14 @@ internal struct MaskCompositor: Compositor {
     /// Cross-platform `PlatformImage` → `CIImage` extraction. Used by the convenience
     /// `mask(_:)` modifier overload.
     internal static func ciImage(from platformImage: PlatformImage) -> CIImage? {
-        #if canImport(UIKit)
-        if let cg = platformImage.cgImage {
+        if let cg = platformImage.uprightCGImage {
             return CIImage(cgImage: cg)
         }
-        return CIImage(image: platformImage)
-        #elseif canImport(AppKit)
-        var rect = CGRect(origin: .zero, size: platformImage.size)
-        guard let cg = platformImage.cgImage(forProposedRect: &rect, context: nil, hints: nil) else {
-            return nil
-        }
-        return CIImage(cgImage: cg)
+        #if canImport(UIKit)
+        // A UIImage backed by a CIImage has no bitmap; CIImage(image:) keeps its orientation.
+        return CIImage(image: platformImage, options: [.applyOrientationProperty: true])
+        #else
+        return nil
         #endif
     }
 }
