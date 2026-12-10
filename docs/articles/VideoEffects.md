@@ -38,7 +38,8 @@ effects run in the order they were added.
 
 A ``Track`` and the ``Video`` itself take effects too. These draw on the video's frame
 rather than one clip's: a Track's effect on its clips placed and composited together,
-the video's on every clip composited, before overlays.
+the video's on every clip composited, before overlays. The video's frame is
+opaque, black where no clip is drawn, as it's written to the file.
 
 ```swift
 let video = Video {

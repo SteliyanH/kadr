@@ -267,16 +267,17 @@ public struct Video: Sendable {
     /// Since 1.5 it runs on every composition, a single track with or without
     /// transitions included; before, it ran only with parallel tracks. See
     /// ``MultiInputCompositor``.
-    /// Adds a ``VideoEffect`` to the whole video. It draws on the video's frame, every
-    /// clip composited, before overlays. Added in 1.5.
-    public func effect(_ effect: any VideoEffect) -> Video {
-        with { $0.effects.append(effect) }
-    }
-
     public func compositor(_ compositor: any MultiInputCompositor) -> Video {
         with {
     $0.multiInputCompositor = compositor
 }
+    }
+
+    /// Adds a ``VideoEffect`` to the whole video. It draws on the video's frame, every
+    /// clip composited, before overlays. The frame is opaque: black where no clip is
+    /// drawn, and whole through a transition. Added in 1.5.
+    public func effect(_ effect: any VideoEffect) -> Video {
+        with { $0.effects.append(effect) }
     }
 
     /// Attach a closure-backed multi-track blender. Convenient for one-off blends:
