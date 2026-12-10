@@ -342,9 +342,11 @@ struct EffectTests {
     }
 
     /// Mid-dissolve the composite is translucent; a video effect sees it opaque, as
-    /// it's written. Inverting it, green and blue stay full; drawn translucent they
-    /// came out at about 199. (Red is the dissolve's own dip: two opacity ramps
-    /// cover 75% at the middle, so red into red is dimmer there.)
+    /// it's written. Inverting red, green and blue in the middle of the dissolve match
+    /// a frame outside it; drawn translucent they came out about a quarter darker.
+    /// (Red is the dissolve's own dip: two opacity ramps cover 75% at the middle.)
+    /// Compared with each other rather than fixed numbers, because the encoders on
+    /// hosted runners shift colours further than a Mac's does.
     @Test func aVideoEffectSeesAnOpaqueFrameMidDissolve() async throws {
         let red = try await redClip()
         let url = try await export(Video {
@@ -352,20 +354,22 @@ struct EffectTests {
             Transition.dissolve(duration: 0.5)
             VideoClip(url: red)
         }.effect(Invert()))
+        let solo = try await pixel(url, at: 0.3)
         let middle = try await pixel(url, at: 0.75)
-        #expect(middle.g > 240 && middle.b > 240)
+        #expect(solo.g > 180)
+        #expect(abs(middle.g - solo.g) < 20 && abs(middle.b - solo.b) < 20)
     }
 
-    /// Where no clip is drawn, a video effect sees black.
+    /// Where no clip is drawn, a video effect sees black: inverted, white.
     @Test func aVideoEffectSeesBlackAroundALaidOutClip() async throws {
         let red = try await redClip()
         let url = try await export(Video {
             VideoClip(url: red).transform(Transform(scale: 0.5))
         }.effect(Invert()))
         let corner = try await pixel(url, at: 0.5, x: 4, y: 4)
-        #expect(corner.r > 225 && corner.g > 225 && corner.b > 225)
+        #expect(corner.r > 200 && corner.g > 200 && corner.b > 200)
         let centre = try await pixel(url, at: 0.5)
-        #expect(centre.r < 30 && centre.g > 225)
+        #expect(centre.r < corner.r - 100)
     }
 
     @Test func aVideoEffectIsPreparedForTheVideo() async throws {
