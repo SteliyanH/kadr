@@ -79,7 +79,8 @@ public enum EffectTarget: Sendable {
     /// A ``Track``: the effect draws on its clips composited together, on the
     /// video's frame. The value is the Track's ``ClipID``, if it has one.
     case track(ClipID?)
-    /// The whole video, on its frame, before overlays.
+    /// The whole video, on its frame, before overlays. The frame is opaque: black
+    /// where no clip is drawn.
     case video
 }
 
