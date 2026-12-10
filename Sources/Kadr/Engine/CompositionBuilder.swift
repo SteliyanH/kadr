@@ -32,8 +32,9 @@ internal enum CompositionBuilder {
         /// `KadrVideoCompositor` draws every frame, transitions included, and runs the
         /// clips' filters and compositors and the video's ``MultiInputCompositor``.
         case transitions(inCompositor: Bool)
-        /// A track per piece. With `inCompositor`, `KadrVideoCompositor` draws every
-        /// frame: it runs the clips' filters and compositors (no pre-render) and the
+        /// A track per piece, and two for a run with transitions. With `inCompositor`,
+        /// `KadrVideoCompositor` draws every frame: it runs the clips' filters and
+        /// compositors (no pre-render), draws runs with transitions, and runs the
         /// video's ``MultiInputCompositor``.
         case multiTrack(inCompositor: Bool)
     }
@@ -50,7 +51,7 @@ internal enum CompositionBuilder {
     ) -> Route {
         let compositorWork = multiInputCompositor != nil || !videoEffects.isEmpty || hasRenderableOverlays
             || hasDirectLayerWork(clips)
-        if usesMultiTrackPath(clips) { return .multiTrack(inCompositor: compositorWork) }
+        if usesMultiTrackPath(clips) { return .multiTrack(inCompositor: compositorWork || hasTransitionGroups(clips)) }
         if clips.contains(where: { $0 is any TransitionClip }) {
             // A custom transition is drawn by the compositor.
             return .transitions(inCompositor: compositorWork || clips.contains { $0 is EffectTransition })
@@ -58,18 +59,25 @@ internal enum CompositionBuilder {
         return compositorWork ? .multiTrack(inCompositor: true) : .simple
     }
 
+    /// Whether, on the multi-track route, the chain or a Track has transitions, so the
+    /// compositor draws it as a `TransitionGroup`. A Track that holds Tracks is built
+    /// separately instead.
+    static func hasTransitionGroups(_ clips: [any Clip]) -> Bool {
+        if clips.contains(where: { $0.startTime == nil && $0 is any TransitionClip }) { return true }
+        return clips.contains { clip in
+            guard let track = clip as? Track else { return false }
+            return !track.clips.contains { $0 is Track } && track.clips.contains { $0 is any TransitionClip }
+        }
+    }
+
     /// Whether a clip this build inserts itself, rather than inside a piece it
     /// pre-renders by building it separately, has filters or compositors.
     ///
-    /// On the multi-track route a chain with transitions, and a Track with transitions
-    /// or Tracks, are built separately; those clips are that build's business. On the
-    /// transitions route every clip is inserted directly.
+    /// A Track that holds Tracks is built separately; its clips are that build's
+    /// business. Every other clip is inserted directly.
     static func hasDirectLayerWork(_ clips: [any Clip]) -> Bool {
-        let chained = clips.filter { $0.startTime == nil && !($0 is Track) }
-        let separately = usesMultiTrackPath(clips) && chained.contains { $0 is any TransitionClip }
-        var direct = separately ? [] : chained
-        direct += clips.filter { $0.startTime != nil && !($0 is Track) }
-        for case let track as Track in clips where !track.clips.contains(where: { $0 is any TransitionClip || $0 is Track }) {
+        var direct = clips.filter { !($0 is Track) }
+        for case let track as Track in clips where !track.clips.contains(where: { $0 is Track }) {
             // A Track drawn directly takes its effects in the compositor.
             if !track.effects.isEmpty { return true }
             direct += track.clips
@@ -212,11 +220,10 @@ internal enum CompositionBuilder {
     // counterpart (Video.multiInputCompositor) is not yet engaged in 4a; that requires
     // a custom AVVideoCompositing implementation and ships in Tier 4b.
     //
-    // Remaining restrictions (none as of v0.7 — chain-with-transitions and Tracks-with-
-    // transitions / nested Tracks all work via recursive pre-render to a temp .mp4):
-    //   (closed) Transitions in the implicit chain when multi-track is active.
-    //   (closed) Transitions inside a Track { } block.
-    //   (closed) Nested Track { }.
+    // A chain with transitions, and a Track with transitions, are laid out on two
+    // alternating tracks and drawn by the compositor as one layer (`TransitionGroup`,
+    // 1.5; until then each was pre-rendered to a temp .mp4). A Track that holds Tracks
+    // is still pre-rendered: its contents are a composition of their own.
 
     private static func buildMultiTrack(
         clips: [any Clip],
@@ -262,9 +269,35 @@ internal enum CompositionBuilder {
         // each clip's window. Empty list = pre-v0.8 behavior (base aspect-fill + crop only).
         var trackAnimations: [[ClipAnimationInfo]] = []
 
+        // Runs of clips with transitions, each drawn by the compositor as one layer.
+        var groups: [TransitionGroup] = []
+        var groupWork: [CMPersistentTrackID: [LayerWork]] = [:]
+        var groupAudio: [AVMutableAudioMixInputParameters] = []
+        let cropOffset = cropRect?.origin ?? .zero
+        func addGroup(_ clips: [any Clip], from start: CMTime, track: Track? = nil) async throws {
+            let laidOut = try await layOutGroup(
+                clips, from: start, in: composition, preset: preset, cropOffset: cropOffset, work: &groupWork
+            )
+            var group = laidOut.group
+            if let track {
+                group.opacity = track.opacityFactor
+                if !track.effects.isEmpty {
+                    group.effects = GroupEffects(range: group.range, effects: track.effects, target: .track(track.clipID))
+                }
+            }
+            groups.append(group)
+            videoTracks += laidOut.videoTracks
+            trackAnimations += laidOut.animations
+            groupAudio += laidOut.audioParameters
+            clipAudioRanges += laidOut.clipAudioRanges
+            totalDuration = CMTimeMaximum(totalDuration, group.range.end)
+        }
+
         // 1. Implicit-chain clips → main video track at t=0
         let chained = clips.filter { $0.startTime == nil && !($0 is Track) }
-        if !chained.isEmpty {
+        if chained.contains(where: { $0 is any TransitionClip }) {
+            try await addGroup(chained, from: .zero)
+        } else if !chained.isEmpty {
             guard let mainTrack = composition.addMutableTrack(
                 withMediaType: .video,
                 preferredTrackID: kCMPersistentTrackID_Invalid
@@ -275,51 +308,29 @@ internal enum CompositionBuilder {
             var insertion: CMTime = .zero
             var chainAnimations: [ClipAnimationInfo] = []
 
-            if chained.contains(where: { $0 is any TransitionClip }) {
-                // v0.7: chain has transitions. Pre-render the full chain to a temp .mp4
-                // (mirroring the v0.6 tier-4c Tracks-with-transitions pattern), then
-                // insert that single piece on the main track at t=0. The pre-render
-                // captures both video and audio; clipAudioRanges spans the whole piece
-                // so background-music ducking still applies for the chain's duration.
-                let preRenderedURL = try await preRenderClipsToTempFile(
-                    clips: chained,
-                    preset: preset
-                )
+            for clip in chained {
                 let beforeIP = insertion
-                _ = try await insertChainClip(
-                    VideoClip(url: preRenderedURL),
+                let contributesAudio = try await insertChainClip(
+                    clip,
                     videoTrack: mainTrack,
                     audioTrack: compositionAudioTrack,
                     at: &insertion,
                     preset: preset,
                     volumes: &clipVolumes
                 )
-                clipAudioRanges.append(CMTimeRange(start: beforeIP, duration: CMTimeSubtract(insertion, beforeIP)))
-            } else {
-                for clip in chained {
-                    let beforeIP = insertion
-                    let contributesAudio = try await insertChainClip(
-                        clip,
-                        videoTrack: mainTrack,
-                        audioTrack: compositionAudioTrack,
-                        at: &insertion,
-                        preset: preset,
-                        volumes: &clipVolumes
-                    )
-                    recordWork(clip, on: mainTrack, from: beforeIP, to: insertion)
-                    if contributesAudio {
-                        clipAudioRanges.append(CMTimeRange(start: beforeIP, duration: CMTimeSubtract(insertion, beforeIP)))
-                    }
-                    if clip.hasAnimationOrLayout {
-                        chainAnimations.append(ClipAnimationInfo(
-                            clipStart: beforeIP,
-                            clipDuration: CMTimeSubtract(insertion, beforeIP),
-                            transform: clip.transform,
-                            transformAnimation: clip.transformAnimation,
-                            opacity: clip.opacity,
-                            opacityAnimation: clip.opacityAnimation
-                        ))
-                    }
+                recordWork(clip, on: mainTrack, from: beforeIP, to: insertion)
+                if contributesAudio {
+                    clipAudioRanges.append(CMTimeRange(start: beforeIP, duration: CMTimeSubtract(insertion, beforeIP)))
+                }
+                if clip.hasAnimationOrLayout {
+                    chainAnimations.append(ClipAnimationInfo(
+                        clipStart: beforeIP,
+                        clipDuration: CMTimeSubtract(insertion, beforeIP),
+                        transform: clip.transform,
+                        transformAnimation: clip.transformAnimation,
+                        opacity: clip.opacity,
+                        opacityAnimation: clip.opacityAnimation
+                    ))
                 }
             }
             trackAnimations.append(chainAnimations)
@@ -328,6 +339,13 @@ internal enum CompositionBuilder {
 
         // 2. Free-floating clips and Tracks → each gets its own parallel video track
         for clip in clips where clip.startTime != nil || clip is Track {
+            if let track = clip as? Track, !track.clips.contains(where: { $0 is Track }),
+               track.clips.contains(where: { $0 is any TransitionClip }) {
+                try await addGroup(
+                    try await resolvingUntrimmedDurations(in: track.clips), from: track.startTime ?? .zero, track: track
+                )
+                continue
+            }
             guard let parallelTrack = composition.addMutableTrack(
                 withMediaType: .video,
                 preferredTrackID: kCMPersistentTrackID_Invalid
@@ -346,8 +364,8 @@ internal enum CompositionBuilder {
             var parallelAnimations: [ClipAnimationInfo] = []
 
             if let track = clip as? Track {
-                if track.clips.contains(where: { $0 is any TransitionClip || $0 is Track }) {
-                    // Track contains transitions or nested Tracks — recursive composition.
+                if track.clips.contains(where: { $0 is Track }) {
+                    // Track contains nested Tracks — recursive composition.
                     // Pre-render the Track's content to a temp .mp4, then insert that file as a single piece on the
                     // parallel track. The pre-render captures both video and audio, so the
                     // insertion preserves clip audio without extra plumbing.
@@ -473,19 +491,30 @@ internal enum CompositionBuilder {
         videoComposition.renderSize = cropRect?.size ?? preset.resolution
         videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(preset.frameRate))
 
-        let cropOffset = cropRect?.origin ?? .zero
         let cropTransform = CGAffineTransform(translationX: -cropOffset.x, y: -cropOffset.y)
 
         let contentRanges = videoTracks.map(contentRange(of:))
+        let groupTrackIDs = Set(groups.flatMap(\.trackIDs))
         let orientations = await OrientationSchedule.load(for: composition)
 
         let instruction: AVMutableVideoCompositionInstruction
-        if multiInputCompositor != nil || runsInCompositor {
+        if multiInputCompositor != nil || runsInCompositor || !groups.isEmpty {
             let kadrInstruction = KadrVideoCompositionInstruction()
             let setup = effectSetup(renderSize: videoComposition.renderSize, preset: preset)
             kadrInstruction.layerWork = try await resolved(
                 layerWork, tracks: videoTracks, orientations: orientations, setup: setup
             )
+            if !groups.isEmpty {
+                // A group's clips and effects draw on the canvas, before the crop.
+                let canvasSetup = cropRect == nil ? setup : effectSetup(renderSize: preset.resolution, preset: preset)
+                kadrInstruction.layerWork.merge(
+                    try await resolved(groupWork, tracks: videoTracks, orientations: orientations, setup: canvasSetup)
+                ) { $0 + $1 }
+                for var group in groups {
+                    try await group.effects?.prepare(in: canvasSetup)
+                    kadrInstruction.transitionGroups.append(group)
+                }
+            }
             for (trackID, var effects) in trackEffects {
                 try await effects.prepare(in: setup)
                 kadrInstruction.trackEffects[trackID] = effects
@@ -512,6 +541,12 @@ internal enum CompositionBuilder {
         instruction.timeRange = CMTimeRange(start: .zero, duration: totalDuration)
         instruction.layerInstructions = videoTracks.indices.reversed().map { index in
             let infos = trackAnimations.indices.contains(index) ? trackAnimations[index] : []
+            // A group's tracks are placed on the canvas, and the group crops and hides itself.
+            if groupTrackIDs.contains(videoTracks[index].trackID) {
+                return makeLayerInstruction(
+                    for: videoTracks[index], preset: preset, orientations: orientations, clipAnimations: infos
+                )
+            }
             let contentEnd = contentRanges[index].end
             return makeLayerInstruction(
                 for: videoTracks[index],
@@ -532,6 +567,7 @@ internal enum CompositionBuilder {
             clipAudioRanges: clipAudioRanges
         )
         mixParams.append(contentsOf: buildClipVolumeParams(clipVolumes))
+        mixParams.append(contentsOf: groupAudio)
 
         var audioMix: AVMutableAudioMix?
         if !mixParams.isEmpty {
@@ -541,6 +577,106 @@ internal enum CompositionBuilder {
         }
 
         return CompositionResult(composition: composition, audioMix: audioMix, videoComposition: videoComposition)
+    }
+
+    /// A run of clips with transitions on two new tracks of `composition`, and what the
+    /// multi-track build needs to know about it.
+    private struct LaidOutGroup {
+        let group: TransitionGroup
+        /// The two video tracks, and each one's clip layouts, in stacking order.
+        let videoTracks: [AVMutableCompositionTrack]
+        let animations: [[ClipAnimationInfo]]
+        /// The clips' audio, crossfaded through the transitions.
+        let audioParameters: [AVMutableAudioMixInputParameters]
+        let clipAudioRanges: [CMTimeRange]
+    }
+
+    /// Lays `clips`, a run with transitions, out from `start` on two alternating tracks
+    /// of their own, as the transitions route does, for the compositor to draw as one
+    /// layer. The clips' filters and compositors go in `work`; their transforms and
+    /// opacity go in the tracks' layer instructions.
+    private static func layOutGroup(
+        _ clips: [any Clip],
+        from start: CMTime,
+        in composition: AVMutableComposition,
+        preset: Preset,
+        cropOffset: CGPoint,
+        work: inout [CMPersistentTrackID: [LayerWork]]
+    ) async throws -> LaidOutGroup {
+        let plan = try planTransitions(clips: clips)
+        guard
+            let videoA = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
+            let videoB = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
+        else {
+            throw KadrError.exportFailed(underlying: NSError(domain: "Kadr", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to create video tracks"]))
+        }
+        let videoTracks = [videoA, videoB]
+        let audioTracks = [
+            composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid),
+            composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid),
+        ]
+
+        var animations: [[ClipAnimationInfo]] = [[], []]
+        var pieces: [TransitionGroup.Piece] = []
+        var groupWork: [CMPersistentTrackID: [LayerWork]] = [:]
+        let layout = try await placeAlternating(
+            plan, videoTracks: videoTracks, audioTracks: audioTracks, from: start, preset: preset
+        ) { clip, track, range in
+            pieces.append(TransitionGroup.Piece(trackID: track.trackID, range: range))
+            if LayerWork.isNeeded(for: clip) {
+                groupWork[track.trackID, default: []].append(LayerWork(range: range, clip: clip))
+            }
+            if clip.hasAnimationOrLayout {
+                animations[track === videoA ? 0 : 1].append(ClipAnimationInfo(
+                    clipStart: range.start,
+                    clipDuration: range.duration,
+                    transform: clip.transform,
+                    transformAnimation: clip.transformAnimation,
+                    opacity: clip.opacity,
+                    opacityAnimation: clip.opacityAnimation
+                ))
+            }
+        }
+        work.merge(groupWork) { $0 + $1 }
+
+        var joins: [TransitionGroup.Join] = []
+        for (index, placement) in layout.placements.enumerated() {
+            guard let transition = placement.transitionAfter, index + 1 < layout.placements.count else { continue }
+            let next = layout.placements[index + 1]
+            let kind: TransitionGroup.Kind
+            if let custom = transition as? EffectTransition {
+                kind = .effect(custom.effect)
+            } else {
+                switch transition as? Transition {
+                case .dissolve, nil: kind = .dissolve
+                case .fade: kind = .fade
+                case .slide(let direction, _):
+                    kind = .slide(offset: slideOffset(direction: direction, renderSize: preset.resolution))
+                }
+            }
+            joins.append(TransitionGroup.Join(
+                range: CMTimeRange(
+                    start: CMTimeSubtract(placement.timeRange.end, outgoingTail(of: transition)),
+                    duration: transition.duration
+                ),
+                outgoing: videoTracks[placement.trackIndex].trackID,
+                incoming: videoTracks[next.trackIndex].trackID,
+                kind: kind
+            ))
+        }
+
+        return LaidOutGroup(
+            group: TransitionGroup(
+                trackIDs: videoTracks.map(\.trackID), pieces: pieces, joins: joins,
+                canvasSize: preset.resolution, cropOffset: cropOffset
+            ),
+            videoTracks: videoTracks,
+            animations: animations,
+            audioParameters: buildClipAudioCrossfadeParams(
+                placements: layout.placements, audioTracks: audioTracks, clipVolumes: layout.clipVolumes
+            ),
+            clipAudioRanges: layout.clipAudioRanges
+        )
     }
 
     /// Layer work completed with what's known only once every clip is inserted: each
@@ -601,8 +737,8 @@ internal enum CompositionBuilder {
         )
     }
 
-    /// Pre-render a Track's inner content (which may contain transitions and / or nested
-    /// Tracks) to a temporary `.mp4` file. The Track is recursively built via the same
+    /// Pre-render the inner content of a Track that holds Tracks (and maybe transitions)
+    /// to a temporary `.mp4` file. The Track is recursively built via the same
     /// `CompositionBuilder.build` dispatch — a Track's clips form a self-contained
     /// sub-timeline, so `buildSimple` / `buildWithTransitions` / `buildMultiTrack`
     /// handle whatever the inner content needs.
@@ -617,10 +753,9 @@ internal enum CompositionBuilder {
         try await preRenderClipsToTempFile(clips: track.clips, preset: preset, effects: track.effects)
     }
 
-    /// Generalized recursive pre-render: render an arbitrary `[any Clip]` sub-timeline
-    /// (chain or Track contents) to a temp `.mp4` and return its URL. Used both for
-    /// Tracks-with-transitions/nested-Tracks (v0.6 tier 4c) and for chain-with-transitions
-    /// in multi-track mode (v0.7).
+    /// Renders a sub-timeline to a temp `.mp4` and returns its URL. Since 1.5 only a
+    /// Track that holds Tracks is pre-rendered; runs with transitions are drawn by the
+    /// compositor (`TransitionGroup`).
     ///
     /// Like the Track variant, the sub-timeline doesn't carry background audio, a crop,
     /// or a multi-input compositor — those are the parent `Video`'s concerns. Pass
@@ -646,7 +781,6 @@ internal enum CompositionBuilder {
         preset: Preset,
         effects: [any VideoEffect] = []
     ) async throws -> URL {
-        let clips = try await bakingLayout(in: clips, preset: preset)
         // A Track's effects are this sub-timeline's video effects.
         let trackResult = try await build(
             from: clips,
@@ -708,37 +842,6 @@ internal enum CompositionBuilder {
             domain: "Kadr", code: -1,
             userInfo: [NSLocalizedDescriptionKey: "Sub-composition pre-render failed: \(session.status.rawValue)"]
         ))
-    }
-
-    /// Renders each transformed or animated clip of a chain with transitions to its
-    /// own file, so the chain that comes back has no per-clip layout left.
-    ///
-    /// Why: `buildWithTransitions` does not apply per-clip transforms or opacity, so
-    /// `build` routes any chain with layout to `buildMultiTrack`. That path
-    /// pre-renders a chain with transitions by calling `build` on the same clips,
-    /// which routed to `buildMultiTrack` again, forever: a Ken Burns slideshow with
-    /// dissolves never finished exporting. Baking the layout first ends that loop,
-    /// because each baked clip is built alone (no transition, so no pre-render) and
-    /// the rebuilt chain has no layout, so it takes the transitions path.
-    ///
-    /// Costs one extra encode for each laid-out clip in such a chain. Chains without
-    /// transitions, and clips without layout, are returned untouched.
-    static func bakingLayout(in clips: [any Clip], preset: Preset) async throws -> [any Clip] {
-        guard clips.contains(where: { $0 is any TransitionClip }) else { return clips }
-        var baked: [any Clip] = []
-        baked.reserveCapacity(clips.count)
-        for clip in clips {
-            let isChainedClip = !(clip is any TransitionClip) && !(clip is Track) && clip.startTime == nil
-            if isChainedClip && clip.hasAnimationOrLayout {
-                let url = try await preRenderClipsToTempFile(clips: [clip], preset: preset)
-                // Trimmed to the original length: transitions need a known duration,
-                // and an untrimmed VideoClip reports zero until its asset loads.
-                baked.append(VideoClip(url: url).trimmed(to: CMTimeRange(start: .zero, duration: clip.duration)))
-            } else {
-                baked.append(clip)
-            }
-        }
-        return baked
     }
 
     /// Insert a single non-transition clip on the given video / audio tracks. Wraps
@@ -922,55 +1025,16 @@ internal enum CompositionBuilder {
         let audioTracksAB = [audioTrackA, audioTrackB]
 
         // 3. Place each media item; track its actual time range on its assigned track
-        var placements: [Placement] = []
-        var cursor: CMTime = .zero
-
-        var clipAudioRanges: [CMTimeRange] = []
-        var clipVolumes: [ClipVolume] = []
-
-        for (index, item) in plan.items.enumerated() {
-            let trackIndex = index % 2
-            let videoTrack = videoTracks[trackIndex]
-            let audioTrack = audioTracksAB[trackIndex]
-
-            let startTime = cursor
-            var insertionPoint = startTime
-
-            let durationBefore = insertionPoint
-            var contributesAudio = false
-            if let videoClip = item.clip as? VideoClip {
-                let placed = try await insertVideoClip(videoClip, videoTrack: videoTrack, audioTrack: audioTrack, at: &insertionPoint, preset: preset)
-                if let placed { clipVolumes.append(placed) }
-                contributesAudio = !videoClip.isMuted || videoClip.replacementAudioURL != nil
-
-            } else if let imageClip = item.clip as? ImageClip {
-                try await insertImageClip(imageClip, videoTrack: videoTrack, audioTrack: audioTrack, at: &insertionPoint, preset: preset)
-                contributesAudio = imageClip.audioURL != nil
-            } else if let title = item.clip as? TitleSequence {
-                let titleImage = title.render(at: preset.resolution)
-                let imageClip = ImageClip(titleImage, duration: title.duration)
-                try await insertImageClip(imageClip, videoTrack: videoTrack, audioTrack: audioTrack, at: &insertionPoint, preset: preset)
-            } else if let renderable = item.clip as? PreparedRenderable {
-                try await insertRenderable(renderable, videoTrack: videoTrack, at: &insertionPoint)
-            }
-            if runsInCompositor, LayerWork.isNeeded(for: item.clip) {
-                layerWork[videoTrack.trackID, default: []].append(
-                    LayerWork(range: CMTimeRange(start: startTime, end: insertionPoint), clip: item.clip)
-                )
-            }
-            let placedDuration = CMTimeSubtract(insertionPoint, durationBefore)
-            let timeRange = CMTimeRange(start: startTime, duration: placedDuration)
-            placements.append(Placement(trackIndex: trackIndex, timeRange: timeRange, transitionAfter: item.transitionAfter))
-            if contributesAudio {
-                clipAudioRanges.append(timeRange)
-            }
-
-            // Advance cursor: dissolve overlaps with the next clip; fade does not
-            cursor = CMTimeAdd(startTime, placedDuration)
-            if let outgoing = item.transitionAfter {
-                cursor = CMTimeSubtract(cursor, overlap(during: outgoing))
+        let laidOut = try await placeAlternating(
+            plan, videoTracks: videoTracks, audioTracks: audioTracksAB, from: .zero, preset: preset
+        ) { clip, track, range in
+            if runsInCompositor, LayerWork.isNeeded(for: clip) {
+                layerWork[track.trackID, default: []].append(LayerWork(range: range, clip: clip))
             }
         }
+        let placements = laidOut.placements
+        let clipAudioRanges = laidOut.clipAudioRanges
+        let clipVolumes = laidOut.clipVolumes
 
         let totalDuration = placements.last.map { $0.timeRange.end } ?? .zero
 
@@ -1023,6 +1087,64 @@ internal enum CompositionBuilder {
         }
 
         return CompositionResult(composition: composition, audioMix: audioMix, videoComposition: videoComposition)
+    }
+
+    /// Clips laid out on two alternating tracks, overlapping by their transitions.
+    private struct AlternatingLayout {
+        var placements: [Placement] = []
+        var clipAudioRanges: [CMTimeRange] = []
+        var clipVolumes: [ClipVolume] = []
+    }
+
+    /// Inserts `plan`'s clips from `start`, alternating between the two tracks, each
+    /// pulled back over the one before by its transition. `placed` hears of each clip,
+    /// the track it went on and the time it plays.
+    private static func placeAlternating(
+        _ plan: Plan,
+        videoTracks: [AVMutableCompositionTrack],
+        audioTracks: [AVMutableCompositionTrack?],
+        from start: CMTime,
+        preset: Preset,
+        placed: (any Clip, AVMutableCompositionTrack, CMTimeRange) -> Void
+    ) async throws -> AlternatingLayout {
+        var layout = AlternatingLayout()
+        var cursor = start
+        for (index, item) in plan.items.enumerated() {
+            let trackIndex = index % 2
+            let videoTrack = videoTracks[trackIndex]
+            let audioTrack = audioTracks[trackIndex]
+
+            let startTime = cursor
+            var insertionPoint = startTime
+            var contributesAudio = false
+            if let videoClip = item.clip as? VideoClip {
+                let volume = try await insertVideoClip(videoClip, videoTrack: videoTrack, audioTrack: audioTrack, at: &insertionPoint, preset: preset)
+                if let volume { layout.clipVolumes.append(volume) }
+                contributesAudio = !videoClip.isMuted || videoClip.replacementAudioURL != nil
+            } else if let imageClip = item.clip as? ImageClip {
+                try await insertImageClip(imageClip, videoTrack: videoTrack, audioTrack: audioTrack, at: &insertionPoint, preset: preset)
+                contributesAudio = imageClip.audioURL != nil
+            } else if let title = item.clip as? TitleSequence {
+                let titleImage = title.render(at: preset.resolution)
+                let imageClip = ImageClip(titleImage, duration: title.duration)
+                try await insertImageClip(imageClip, videoTrack: videoTrack, audioTrack: audioTrack, at: &insertionPoint, preset: preset)
+            } else if let renderable = item.clip as? PreparedRenderable {
+                try await insertRenderable(renderable, videoTrack: videoTrack, at: &insertionPoint)
+            }
+            let timeRange = CMTimeRange(start: startTime, end: insertionPoint)
+            placed(item.clip, videoTrack, timeRange)
+            layout.placements.append(Placement(trackIndex: trackIndex, timeRange: timeRange, transitionAfter: item.transitionAfter))
+            if contributesAudio {
+                layout.clipAudioRanges.append(timeRange)
+            }
+
+            // Advance the cursor: a dissolve overlaps the next clip; a fade does not.
+            cursor = timeRange.end
+            if let outgoing = item.transitionAfter {
+                cursor = CMTimeSubtract(cursor, overlap(during: outgoing))
+            }
+        }
+        return layout
     }
 
     // MARK: - Per-transition geometry

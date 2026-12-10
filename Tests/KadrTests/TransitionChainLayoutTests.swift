@@ -13,9 +13,10 @@ import AppKit
 ///
 /// This is the most ordinary shape there is (a Ken Burns slideshow with
 /// dissolves), and before 1.2 it never finished exporting. A transform sends
-/// the chain down the multi-track path, which pre-renders a chain that has
-/// transitions by building the same clips again, which takes the multi-track
-/// path again, forever.
+/// the chain down the multi-track path, which pre-rendered a chain that has
+/// transitions by building the same clips again, which took the multi-track
+/// path again, forever. Since 1.5 the multi-track path draws such a chain
+/// itself (`TransitionGroup`), with no pre-render.
 ///
 /// Time-limited: the failure mode is a hang, and a hang must fail by name.
 @Suite(.timeLimit(.minutes(1)))
@@ -181,13 +182,15 @@ struct TransitionChainLayoutTests {
     }
 
     /// The backstop: a pre-render nested past the limit throws instead of
-    /// recursing. Simulated by starting already at the limit.
+    /// recursing. Simulated by starting already at the limit. Since 1.5 only a Track
+    /// that holds Tracks is pre-rendered.
     @Test func runawayPreRenderThrowsInsteadOfHanging() async throws {
         let video = Video {
             ImageClip(red, duration: 1)
-            Transition.dissolve(duration: 0.3)
-            ImageClip(blue, duration: 1)
-            ImageClip(red, duration: 0.5).at(time: 0.2)
+            Track(at: 0) {
+                Track(at: 0) { ImageClip(blue, duration: 0.5) }
+                ImageClip(blue, duration: 1)
+            }
         }
         .preset(preset)
         let output = FileManager.default.temporaryDirectory
