@@ -584,7 +584,7 @@ func doccSnippet_VideoEffects_1() async throws {
     _ = video
 }
 
-// Kadr.docc/VideoEffects.md:43
+// Kadr.docc/VideoEffects.md:44
 func doccSnippet_VideoEffects_2() async throws {
     let video = Video {
         VideoClip(url: clipURL)
@@ -597,7 +597,7 @@ func doccSnippet_VideoEffects_2() async throws {
     _ = video
 }
 
-// Kadr.docc/VideoEffects.md:63
+// Kadr.docc/VideoEffects.md:64
 func doccSnippet_VideoEffects_3() async throws {
     struct FollowTheSubject: VideoEffect {
         func prepare(for target: EffectTarget, in setup: EffectSetup) async throws -> any VideoEffectRenderer {
@@ -616,7 +616,7 @@ func doccSnippet_VideoEffects_3() async throws {
     }
 }
 
-// Kadr.docc/VideoEffects.md:97
+// Kadr.docc/VideoEffects.md:98
 func doccSnippet_VideoEffects_4() async throws {
     struct Wipe: TransitionEffect {
         func render(from outgoing: CIImage, to incoming: CIImage, progress: Double, context: EffectContext) -> CIImage {
@@ -635,7 +635,7 @@ func doccSnippet_VideoEffects_4() async throws {
     _ = video
 }
 
-// Kadr.docc/VideoEffects.md:124
+// Kadr.docc/VideoEffects.md:125
 func doccSnippet_VideoEffects_5() async throws {
     struct Gradient: RenderableClip, ClipFrameSource {
         var duration = CMTime(value: 3, timescale: 1)
@@ -657,7 +657,7 @@ func doccSnippet_VideoEffects_5() async throws {
     _ = video
 }
 
-// Kadr.docc/VideoEffects.md:159
+// Kadr.docc/VideoEffects.md:160
 func doccSnippet_VideoEffects_6() async throws {
     struct Elapsed: OverlayRenderable, OverlayFrameSource {
         var position: Position = .normalized(x: 0.5, y: 0.9)
