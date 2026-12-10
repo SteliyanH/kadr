@@ -76,6 +76,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   frame** in its `CompositorContext`, as its documentation says. The
   pre-render pass gave it the source time and the source's size.
 
+### Fixed
+
+- **A `UIImage` is drawn the way it's shown.** An `ImageClip`, image or
+  sticker overlay, or image mask drew the image's stored pixels and ignored
+  its `imageOrientation`, so a photo taken in portrait came out sideways.
+
 ## [1.4.0] - 2026-12-03
 
 ### Added
