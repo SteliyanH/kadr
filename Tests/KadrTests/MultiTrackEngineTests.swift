@@ -96,12 +96,11 @@ struct MultiTrackEngineTests {
         #expect(videoTracks.count == 2)
     }
 
-    // Note: in v0.6 Tier 4c, transitions inside Track {} and nested Track {} are
-    // supported via recursive pre-render (CompositionBuilder.preRenderClipsToTempFile).
-    // In v0.7 Tier 1, transitions in the **implicit chain** alongside multi-track
-    // parallel clips are also supported via the same pre-render pattern. The original
-    // rejection tests have been replaced with positive coverage — see
-    // `MultiTrackRecursiveTests.transitionsInChainAlongsideMultiTrackPreRenders`.
+    // Note: transitions inside Track {}, nested Track {}, and transitions in the
+    // implicit chain alongside parallel clips are all supported (v0.6 / v0.7; since
+    // 1.5 runs with transitions are drawn by the compositor). The original rejection
+    // tests have been replaced with positive coverage — see `MultiTrackRecursiveTests`
+    // and `TransitionGroupTests`.
 
     // MARK: - Total duration
 

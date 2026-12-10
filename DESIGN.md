@@ -1691,11 +1691,15 @@ Where the code differs from the text above:
 - **`EffectTarget` declares `.track` and `.video` from 2a**, so the public enum didn't
   grow after release.
 - **`ignoredCompositor` and `filterPreRender` are no longer reported**: neither can happen.
-- **Deferred: transitions inside multi-track pieces.** On the multi-track route, a chain
-  with transitions and a Track with transitions or Tracks are still built separately and
-  pre-rendered once each. Filters inside them no longer add encodes, but the piece's own
-  encode remains. Drawing those transitions natively on the multi-track route is a
-  performance follow-up, not needed for correctness or for any extension point.
+- **Transitions inside multi-track pieces** (first deferred, then done before the
+  release). On the multi-track route a chain with transitions, and a Track with
+  transitions, are laid out on two alternating tracks and drawn by the compositor as
+  one layer (`TransitionGroup`): each playing clip placed on the preset's frame over
+  black, the transition drawn as AVFoundation drew it, then the Track's effects and
+  opacity, then the video's crop. These are the frames the per-piece pre-render made,
+  without its encode, and the piece is one input to a `MultiInputCompositor`, as the
+  file was. `bakingLayout`, which pre-rendered each laid-out clip in such a chain, is
+  gone with it. Only a Track that holds Tracks is still pre-rendered.
 
 ### Validation
 

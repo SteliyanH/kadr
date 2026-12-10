@@ -117,6 +117,15 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
         var drawnTrackIDs: [CMPersistentTrackID] = []
         let trackIDs = (instruction?.requiredSourceTrackIDs ?? []).compactMap { $0 as? CMPersistentTrackID }
         for trackID in trackIDs {
+            // A run of clips with transitions is one layer, drawn where its first track sits.
+            if let instruction, let group = instruction.transitionGroups.first(where: { $0.trackIDs.contains(trackID) }) {
+                guard trackID == group.trackIDs.first,
+                      let image = draw(group, in: instruction, for: request, renderSize: renderContext.size)
+                else { continue }
+                images.append(image)
+                drawnTrackIDs.append(trackID)
+                continue
+            }
             if let range = instruction?.contentRanges[trackID],
                !range.containsTime(request.compositionTime) {
                 continue
@@ -175,6 +184,32 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
             colorSpace: outputColorSpace
         )
         request.finish(withComposedVideoFrame: outputBuffer)
+    }
+
+    // MARK: - Transition groups
+
+    /// A ``TransitionGroup`` at the request's time: each of its playing clips through
+    /// its filters and placed on the group's canvas, then drawn as one image.
+    private func draw(
+        _ group: TransitionGroup,
+        in instruction: KadrVideoCompositionInstruction,
+        for request: AVAsynchronousVideoCompositionRequest,
+        renderSize: CGSize
+    ) -> CIImage? {
+        let time = request.compositionTime
+        var placed: [CMPersistentTrackID: CIImage] = [:]
+        for trackID in group.tracks(at: time) {
+            guard let pixelBuffer = request.sourceFrame(byTrackID: trackID) else { continue }
+            var image = CIImage(cvPixelBuffer: pixelBuffer)
+            if let work = instruction.layerWork[trackID]?.first(where: { $0.range.containsTime(time) }) {
+                image = work.apply(to: image, at: time, renderSize: group.canvasSize)
+            }
+            if let geometry = geometry(for: trackID, in: instruction) {
+                image = geometry.place(image, at: time, renderSize: group.canvasSize)
+            }
+            placed[trackID] = image
+        }
+        return group.draw(placed, at: time, renderSize: renderSize)
     }
 
     // MARK: - Layer geometry
@@ -239,6 +274,10 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
 
     /// The custom transition this instruction draws, if it's one. Added in 1.5.
     var customTransition: CustomTransitionWork?
+
+    /// Runs of clips with transitions on the multi-track route, each drawn as one layer
+    /// from its two tracks. Added in 1.5.
+    var transitionGroups: [TransitionGroup] = []
 
     /// Track IDs whose source frames the custom compositor needs at request time.
     /// Backing storage for the read-only base-class `requiredSourceTrackIDs` property;
