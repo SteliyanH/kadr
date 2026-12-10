@@ -318,6 +318,56 @@ struct EffectTests {
         #expect(try await isWhite(url))
     }
 
+    /// Inverts colour; reads colour and alpha apart, so a translucent frame comes out darker.
+    private struct Invert: VideoEffect, VideoEffectRenderer {
+        func render(_ image: CIImage, context: EffectContext) -> CIImage {
+            image.applyingFilter("CIColorInvert")
+        }
+    }
+
+    /// The frame's colour at (`x`, `y`) from the top-left, at `seconds`.
+    private func pixel(_ url: URL, at seconds: Double, x: Int = 64, y: Int = 32) async throws -> (r: Int, g: Int, b: Int) {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let frame = try await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
+        let context = try #require(CGContext(
+            data: nil, width: frame.width, height: frame.height, bitsPerComponent: 8, bytesPerRow: frame.width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(frame, in: CGRect(x: 0, y: 0, width: frame.width, height: frame.height))
+        let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        let i = (y * frame.width + x) * 4
+        return (Int(pixels[i]), Int(pixels[i + 1]), Int(pixels[i + 2]))
+    }
+
+    /// Mid-dissolve the composite is translucent; a video effect sees it opaque, as
+    /// it's written. Inverting it, green and blue stay full; drawn translucent they
+    /// came out at about 199. (Red is the dissolve's own dip: two opacity ramps
+    /// cover 75% at the middle, so red into red is dimmer there.)
+    @Test func aVideoEffectSeesAnOpaqueFrameMidDissolve() async throws {
+        let red = try await redClip()
+        let url = try await export(Video {
+            VideoClip(url: red)
+            Transition.dissolve(duration: 0.5)
+            VideoClip(url: red)
+        }.effect(Invert()))
+        let middle = try await pixel(url, at: 0.75)
+        #expect(middle.g > 240 && middle.b > 240)
+    }
+
+    /// Where no clip is drawn, a video effect sees black.
+    @Test func aVideoEffectSeesBlackAroundALaidOutClip() async throws {
+        let red = try await redClip()
+        let url = try await export(Video {
+            VideoClip(url: red).transform(Transform(scale: 0.5))
+        }.effect(Invert()))
+        let corner = try await pixel(url, at: 0.5, x: 4, y: 4)
+        #expect(corner.r > 225 && corner.g > 225 && corner.b > 225)
+        let centre = try await pixel(url, at: 0.5)
+        #expect(centre.r < 30 && centre.g > 225)
+    }
+
     @Test func aVideoEffectIsPreparedForTheVideo() async throws {
         let red = try await redClip()
         let log = Targets()

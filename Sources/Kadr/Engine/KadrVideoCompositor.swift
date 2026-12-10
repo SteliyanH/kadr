@@ -159,8 +159,13 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
             renderSize: renderContext.size
         )
         var output = compositor.process(images: images, context: context)
-        // The video's effects, on every clip composited.
+        // The video's effects, on every clip composited — the frame as it's written:
+        // opaque, black where nothing is drawn. Mid-dissolve the composite is
+        // translucent (each side faded by its ramp), and an effect that reads colour
+        // and alpha apart would come out darker there.
         if let effects = instruction?.videoEffects {
+            let frame = CGRect(origin: .zero, size: renderContext.size)
+            output = output.composited(over: CIImage(color: .black).cropped(to: frame))
             output = effects.apply(to: output, at: request.compositionTime, renderSize: renderContext.size)
         }
         // Overlays drawn by code, over everything.
