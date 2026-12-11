@@ -16,6 +16,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **`ImageClip.kenBurns(_:timing:)` and `KenBurns`**: a slow push in, pull back or
   drift across a still, timed to the clip's duration. `.zoomIn(by:)`,
   `.zoomOut(by:)`, `.drift(_:by:)`, or a move between two `Transform`s of your own.
+- **`VideoClip.freeze(at:for:)`**: holds the frame at a time in the clip still for
+  a while, then plays on. The clip gets longer by the hold and its audio is silent
+  during it; a time past the end holds the last frame. The time counts the clip as
+  it plays, after trim and speed. `freezeFrames` lists a clip's holds and
+  `freezeFrames(_:)` replaces them.
 - **`Slideshow`**: `Slideshow(images, every: 3)` in a `Video` builder stands for one
   `ImageClip` per image. `.transition(_:)` places a transition between each pair
   (an overlapping one lengthens the images, so they still change every interval),
