@@ -144,6 +144,10 @@ public struct VideoClip: Clip, Sendable {
     /// via ``opacity(_:animation:)``. Added in v0.8.
     public internal(set) var opacityAnimation: Animation<Double>?
 
+    /// Frames held still partway through the clip, in the order they were added. Set
+    /// via ``freeze(at:for:)-(CMTime,CMTime)``. Added in 1.6.
+    public internal(set) var freezeFrames: [FreezeFrame]
+
     /// Timeline contribution after trim and speed are applied. Returns `CMTime.zero` when
     /// the clip hasn't been trimmed (the source asset's duration isn't known synchronously
     /// — call ``metadata`` for that).
@@ -152,6 +156,11 @@ public struct VideoClip: Clip, Sendable {
             // Synchronous fallback — actual duration requires async asset loading
             return .zero
         }
+        return freezeFrames.reduce(playedDuration(of: trimRange)) { CMTimeAdd($0, $1.duration) }
+    }
+
+    /// How long `trimRange` plays at the clip's speed, before freeze frames.
+    private func playedDuration(of trimRange: CMTimeRange) -> CMTime {
         // Speed curve takes precedence when set: integrate (1 / curve(t)) over the trim range.
         if let speedCurve {
             let outputSeconds = SpeedCurveSampler.integratedDuration(
@@ -215,6 +224,7 @@ public struct VideoClip: Clip, Sendable {
         self.transformAnimation = nil
         self.opacity = nil
         self.opacityAnimation = nil
+        self.freezeFrames = []
     }
 
     internal init(
@@ -271,6 +281,7 @@ public struct VideoClip: Clip, Sendable {
         self.transformAnimation = transformAnimation
         self.opacity = opacity
         self.opacityAnimation = opacityAnimation
+        self.freezeFrames = []
     }
 
     // MARK: - Copy-with

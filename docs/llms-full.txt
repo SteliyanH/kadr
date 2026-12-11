@@ -738,6 +738,19 @@ let video = Video {
 The times are seconds into the trimmed clip, before the ramp stretches it.
 `.flashIn()` is the opposite of `.flashOut`: it starts fast and settles.
 
+### How do I freeze a frame?
+
+```swift
+let video = Video {
+    VideoClip(url: jump)
+        .trimmed(to: 0...6)
+        .freeze(at: 3.2, for: 1.5)   // hold the frame 3.2 s in for 1.5 s
+}
+```
+
+The clip gets 1.5 seconds longer and its sound is silent while the frame is held.
+A time past the clip's end holds its last frame, which is how to end on a still.
+
 ### How do I play a clip backwards?
 
 ```swift

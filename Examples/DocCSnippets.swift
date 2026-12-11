@@ -97,13 +97,23 @@ func doccSnippet_Cookbook_8() async throws {
 // Kadr.docc/Cookbook.md:132
 func doccSnippet_Cookbook_9() async throws {
     let video = Video {
-        VideoClip(url: clipURL).trimmed(to: 0...3).reversed()
+        VideoClip(url: jump)
+            .trimmed(to: 0...6)
+            .freeze(at: 3.2, for: 1.5)   // hold the frame 3.2 s in for 1.5 s
     }
     _ = video
 }
 
 // Kadr.docc/Cookbook.md:145
 func doccSnippet_Cookbook_10() async throws {
+    let video = Video {
+        VideoClip(url: clipURL).trimmed(to: 0...3).reversed()
+    }
+    _ = video
+}
+
+// Kadr.docc/Cookbook.md:158
+func doccSnippet_Cookbook_11() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }
@@ -116,8 +126,8 @@ func doccSnippet_Cookbook_10() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:162
-func doccSnippet_Cookbook_11() async throws {
+// Kadr.docc/Cookbook.md:175
+func doccSnippet_Cookbook_12() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }
@@ -132,8 +142,8 @@ func doccSnippet_Cookbook_11() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:184
-func doccSnippet_Cookbook_12() async throws {
+// Kadr.docc/Cookbook.md:197
+func doccSnippet_Cookbook_13() async throws {
     let video = Video {
         VideoClip(url: main)
         VideoClip(url: inset)
@@ -143,8 +153,8 @@ func doccSnippet_Cookbook_12() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:197
-func doccSnippet_Cookbook_13() async throws {
+// Kadr.docc/Cookbook.md:210
+func doccSnippet_Cookbook_14() async throws {
     let video = Video {
         ImageClip(photo, duration: 5)                   // what shows through
         VideoClip(url: clipURL)                         // filmed on green
@@ -154,8 +164,8 @@ func doccSnippet_Cookbook_13() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:210
-func doccSnippet_Cookbook_14() async throws {
+// Kadr.docc/Cookbook.md:223
+func doccSnippet_Cookbook_15() async throws {
     let grade = try LUT(url: lutURL)                              // a .cube file
 
     let video = Video {
@@ -167,8 +177,8 @@ func doccSnippet_Cookbook_14() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:225
-func doccSnippet_Cookbook_15() async throws {
+// Kadr.docc/Cookbook.md:238
+func doccSnippet_Cookbook_16() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }
@@ -176,8 +186,8 @@ func doccSnippet_Cookbook_15() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:239
-func doccSnippet_Cookbook_16() async throws {
+// Kadr.docc/Cookbook.md:252
+func doccSnippet_Cookbook_17() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }
@@ -185,8 +195,8 @@ func doccSnippet_Cookbook_16() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:251
-func doccSnippet_Cookbook_17() async throws {
+// Kadr.docc/Cookbook.md:264
+func doccSnippet_Cookbook_18() async throws {
     let cover = try await Video {
         VideoClip(url: clipURL)
     }
@@ -194,8 +204,8 @@ func doccSnippet_Cookbook_17() async throws {
     _ = cover
 }
 
-// Kadr.docc/Cookbook.md:260
-func doccSnippet_Cookbook_18() async throws {
+// Kadr.docc/Cookbook.md:273
+func doccSnippet_Cookbook_19() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }
