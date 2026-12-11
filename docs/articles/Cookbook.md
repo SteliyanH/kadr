@@ -111,6 +111,22 @@ let video = Video {
 The rate must be between 0.25 and 4. For a speed that changes during the clip,
 pass a curve: `.speed(.curved(animation))`.
 
+### How do I ramp into slow motion?
+
+Use a preset. Each one is a ready-made curve:
+
+```swift
+let video = Video {
+    VideoClip(url: jump).trimmed(to: 0...6).speed(.hero(at: 3))      // slow around 3 s
+    VideoClip(url: spin).trimmed(to: 0...4).speed(.bullet(at: 2))    // fast, slow, fast
+    VideoClip(url: sprint).trimmed(to: 0...8).speed(.montage(over: 8))  // fast and slow in turn
+    VideoClip(url: wave).trimmed(to: 0...3).speed(.flashOut(from: 2))
+}
+```
+
+The times are seconds into the trimmed clip, before the ramp stretches it.
+`.flashIn()` is the opposite of `.flashOut`: it starts fast and settles.
+
 ### How do I play a clip backwards?
 
 ```swift

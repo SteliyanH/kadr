@@ -18,6 +18,10 @@ let b = URL(fileURLWithPath: "/tmp/b.mov")
 let lutURL = URL(fileURLWithPath: "/tmp/grade.cube")
 let beachURL = URL(fileURLWithPath: "/tmp/beach.mov")
 let sunsetURL = URL(fileURLWithPath: "/tmp/sunset.mov")
+let jump = URL(fileURLWithPath: "/tmp/jump.mov")
+let spin = URL(fileURLWithPath: "/tmp/spin.mov")
+let sprint = URL(fileURLWithPath: "/tmp/sprint.mov")
+let wave = URL(fileURLWithPath: "/tmp/wave.mov")
 
 /// `Grain` is defined by the first snippet in VideoEffects.md and used by a later one;
 /// this stands in for it.
@@ -38,6 +42,7 @@ var third: PlatformImage { ReadmeArt.scene(2) }
 var photo: PlatformImage { ReadmeArt.scene(3) }
 var beach: PlatformImage { ReadmeArt.scene(0) }
 var logo: PlatformImage { ReadmeArt.scene(1) }
+var images: [PlatformImage] { (0..<4).map { ReadmeArt.scene($0) } }
 
 var clip: VideoClip { VideoClip(url: url) }
 var video: Video { Video { clip } }

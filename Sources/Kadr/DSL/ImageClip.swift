@@ -90,14 +90,14 @@ public struct ImageClip: Clip, Sendable {
         self.effects = effects
     }
 
-    /// Fill the area outside the image (when aspect-ratio doesn't match the export preset)
-    /// with `color`. Defaults to transparent if not set.
     /// Adds a ``VideoEffect`` to this clip. Effects run per frame in the order they
     /// were added, on the image at its own size, before the clip is placed. Added in 1.5.
     public func effect(_ effect: any VideoEffect) -> ImageClip {
         ImageClip(image: image, duration: _duration, backgroundColor: backgroundColor, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects + [effect])
     }
 
+    /// Fill the area outside the image (when aspect-ratio doesn't match the export preset)
+    /// with `color`. Defaults to transparent if not set.
     public func background(_ color: PlatformColor) -> ImageClip {
         ImageClip(image: image, duration: _duration, backgroundColor: color, audioURL: audioURL, clipID: clipID, startTime: startTime, transform: transform, transformAnimation: transformAnimation, opacity: opacity, opacityAnimation: opacityAnimation, effects: effects)
     }

@@ -2057,6 +2057,7 @@ internal enum CompositionBuilder {
             throw KadrError.invalidSpeed(clip.speedRate)
         }
 
+        let videoEndBefore = end(of: videoTrack)
         let videoTracks = try await asset.loadTracks(withMediaType: .video)
         if let sourceVideoTrack = videoTracks.first {
             try videoTrack.insertTimeRange(sourceRange, of: sourceVideoTrack, at: insertionPoint)
@@ -2106,7 +2107,17 @@ internal enum CompositionBuilder {
                 audioTrack?.scaleTimeRange(segInsertedRange, toDuration: segment.targetDuration)
                 segmentCursor = CMTimeAdd(segmentCursor, segment.targetDuration)
             }
-            advance = CMTimeSubtract(segmentCursor, insertionPoint)
+            // Read the length back from the track rather than trusting the sum of the
+            // targets: AVFoundation rounds each scaled segment, and over dozens of them
+            // the track can end a tick later. Placing the next clip, or ending the last
+            // instruction, a tick short of the track makes the video composition invalid
+            // ("could not be composed", -11841). Insertion shifts anything after the
+            // clip, so the track grew by exactly the clip's length past where it was.
+            let videoEndAfter = end(of: videoTrack)
+            let measured = CMTimeSubtract(videoEndAfter, CMTimeMaximum(videoEndBefore, insertionPoint))
+            advance = videoTracks.isEmpty || !measured.isNumeric || measured <= .zero
+                ? CMTimeSubtract(segmentCursor, insertionPoint)
+                : measured
         } else if clip.speedRate != 1.0 {
             // Flat speed: scale by 1/rate. Single CMTime → Float64 multiply is unavoidable.
             let targetDuration = CMTimeMultiplyByFloat64(sourceRange.duration, multiplier: 1.0 / clip.speedRate)
@@ -2127,6 +2138,12 @@ internal enum CompositionBuilder {
         // parameters to an empty track. See removeEmptyAudioTracks / issue #201.
         guard didInsertAudio, let audioTrack else { return nil }
         return ClipVolume(track: audioTrack, range: placedRange, volume: clip.volumeLevel)
+    }
+
+    /// Where `track`'s last segment ends, empty edits included; `.zero` for a track
+    /// with nothing on it. (`timeRange` is invalid for an empty track.)
+    private static func end(of track: AVMutableCompositionTrack) -> CMTime {
+        track.segments.last?.timeMapping.target.end ?? .zero
     }
 
     // MARK: - ImageClip insertion (multi-clip context)
