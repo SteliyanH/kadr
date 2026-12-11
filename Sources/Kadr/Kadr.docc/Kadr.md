@@ -61,6 +61,7 @@ let url = try await Video {
 - ``VideoClipMetadata``
 - ``ClipID``
 - ``Speed``
+- ``FreezeFrame``
 
 ### Multi-track Timeline
 

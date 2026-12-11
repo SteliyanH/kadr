@@ -2090,7 +2090,7 @@ internal enum CompositionBuilder {
 
         // Apply speed: scale the just-inserted segment to its target duration.
         // scaleTimeRange on a track preserves the inserted media but changes its playback rate.
-        let advance: CMTime
+        var advance: CMTime
         if let curve = clip.speedCurve {
             // Speed curve takes precedence over flat speedRate. Discretize the curve into
             // piecewise-linear segments and emit one scaleTimeRange per segment. Each
@@ -2129,6 +2129,19 @@ internal enum CompositionBuilder {
             advance = sourceRange.duration
         }
 
+        if !clip.freezeFrames.isEmpty, let sourceVideoTrack = videoTracks.first {
+            let frozen = try await insertFreezeFrames(
+                clip.freezeFrames,
+                of: sourceVideoTrack,
+                videoTrack: videoTrack,
+                audioTrack: didInsertAudio ? audioTrack : nil,
+                clipStart: insertionPoint,
+                playedLength: advance
+            )
+            let measured = CMTimeSubtract(end(of: videoTrack), CMTimeMaximum(videoEndBefore, insertionPoint))
+            advance = measured.isNumeric && measured > .zero ? measured : CMTimeAdd(advance, frozen)
+        }
+
         let placedRange = CMTimeRange(start: insertionPoint, duration: advance)
         insertionPoint = CMTimeAdd(insertionPoint, advance)
 
@@ -2138,6 +2151,52 @@ internal enum CompositionBuilder {
         // parameters to an empty track. See removeEmptyAudioTracks / issue #201.
         guard didInsertAudio, let audioTrack else { return nil }
         return ClipVolume(track: audioTrack, range: placedRange, volume: clip.volumeLevel)
+    }
+
+    /// Holds a frame of the clip just inserted at `clipStart` for each of `freezes`.
+    ///
+    /// Each freeze inserts one source frame where it falls and stretches it to the
+    /// freeze's length, pushing the rest of the clip later; the audio gets silence of
+    /// the same length. A freeze's time counts the clip as it plays (after trim and
+    /// speed) but not earlier freezes, so they are placed in time order, each shifted
+    /// by those before it. A time at or past the clip's end holds the last frame.
+    ///
+    /// - Returns: The total length added.
+    private static func insertFreezeFrames(
+        _ freezes: [FreezeFrame],
+        of sourceVideoTrack: AVAssetTrack,
+        videoTrack: AVMutableCompositionTrack,
+        audioTrack: AVMutableCompositionTrack?,
+        clipStart: CMTime,
+        playedLength: CMTime
+    ) async throws -> CMTime {
+        let minFrame = (try? await sourceVideoTrack.load(.minFrameDuration)) ?? .invalid
+        let frame = minFrame.isNumeric && minFrame > .zero ? minFrame : CMTime(value: 1, timescale: 30)
+        var added = CMTime.zero
+        for freeze in freezes.sorted(by: { $0.time < $1.time }) {
+            let offset = CMTimeClampToRange(freeze.time, range: CMTimeRange(start: .zero, duration: playedLength))
+            let at = CMTimeAdd(CMTimeAdd(clipStart, offset), added)
+            // The frame showing at `at`, or the last one when the freeze is at the end.
+            let contentEnd = CMTimeAdd(CMTimeAdd(clipStart, playedLength), added)
+            let lookup = CMTimeMinimum(at, CMTimeSubtract(contentEnd, CMTime(value: 1, timescale: 600)))
+            guard let segment = videoTrack.segment(forTrackTime: lookup), !segment.isEmpty else { continue }
+            let mapping = segment.timeMapping
+            let progress = CMTimeGetSeconds(CMTimeSubtract(lookup, mapping.target.start))
+                / max(CMTimeGetSeconds(mapping.target.duration), .ulpOfOne)
+            var source = CMTimeAdd(
+                mapping.source.start,
+                CMTimeMultiplyByFloat64(mapping.source.duration, multiplier: max(0, min(1, progress)))
+            )
+            source = CMTimeMinimum(source, CMTimeMaximum(mapping.source.start, CMTimeSubtract(mapping.source.end, frame)))
+            let held = CMTimeRange(start: source, duration: CMTimeMinimum(frame, mapping.source.duration))
+            try videoTrack.insertTimeRange(held, of: sourceVideoTrack, at: at)
+            videoTrack.scaleTimeRange(CMTimeRange(start: at, duration: held.duration), toDuration: freeze.duration)
+            if let audioTrack, at < end(of: audioTrack) {
+                audioTrack.insertEmptyTimeRange(CMTimeRange(start: at, duration: freeze.duration))
+            }
+            added = CMTimeAdd(added, freeze.duration)
+        }
+        return added
     }
 
     /// Where `track`'s last segment ends, empty edits included; `.zero` for a track
