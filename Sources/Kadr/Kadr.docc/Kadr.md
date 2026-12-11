@@ -124,6 +124,7 @@ let url = try await Video {
 - ``Animation``
 - ``Animatable``
 - ``TimingFunction``
+- ``KenBurns``
 
 ### Filters
 
@@ -165,6 +166,7 @@ let url = try await Video {
 
 ### Sugar
 
+- ``Slideshow``
 - ``BackgroundMusic``
 - ``TitleSequence``
 - ``Timecode``

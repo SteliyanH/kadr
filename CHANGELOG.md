@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+
+- **Speed-ramp presets**: `.speed(.hero(at:))` slows into a held slow-motion
+  moment and back; `.bullet(at:)` does the same from fast; `.montage(over:beats:)`
+  alternates fast and slow stretches; `.flashIn()` starts fast and settles;
+  `.flashOut(from:)` speeds up at the end. Each is an ordinary `Speed.curved`
+  curve, timed in seconds into the trimmed clip.
+- **`ImageClip.kenBurns(_:timing:)` and `KenBurns`**: a slow push in, pull back or
+  drift across a still, timed to the clip's duration. `.zoomIn(by:)`,
+  `.zoomOut(by:)`, `.drift(_:by:)`, or a move between two `Transform`s of your own.
+- **`Slideshow`**: `Slideshow(images, every: 3)` in a `Video` builder stands for one
+  `ImageClip` per image. `.transition(_:)` places a transition between each pair
+  (an overlapping one lengthens the images, so they still change every interval),
+  `.kenBurns(by:)` alternates a push in and a pull back, and `.background(_:)`
+  fills the frame behind images that don't. The "Building a Slideshow" article
+  uses it.
+
+### Fixed
+
+- A clip with a speed curve placed after a transition failed to export with
+  "The video could not be composed" (-11841). AVFoundation rounds each scaled
+  segment of the curve, so the clip could end a tick later than kadr placed it;
+  its length is now read back from the composition.
+
 ## [1.5.0] - 2026-12-10
 
 ### Added
