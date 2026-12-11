@@ -1,5 +1,6 @@
 import Testing
 import CoreMedia
+import AVFoundation
 import Foundation
 @testable import Kadr
 
@@ -189,5 +190,34 @@ struct SpeedCurveTests {
             .trimmed(to: 0...2)
             .speed(.flat(2.0))
         #expect(abs(CMTimeGetSeconds(clip.duration) - 1.0) < 0.001)
+    }
+
+    // MARK: - Engine: a curved clip after a transition
+
+    /// AVFoundation rounds each scaled segment of a curve, so the track can end a
+    /// tick later than the sum of the targets. Placed after a transition, the clip's
+    /// instructions then stopped a tick short of the composition and the export
+    /// failed with -11841 "could not be composed". The length is now read back from
+    /// the track.
+    @Test(arguments: [
+        Transition.fade(duration: 0.25),
+        Transition.dissolve(duration: 0.25),
+    ])
+    func curvedClipAfterTransitionComposes(_ transition: Transition) async throws {
+        let movie = try await SampleMedia.movieFileURL(seconds: 2)
+        let clip = VideoClip(url: movie).trimmed(to: 0...2)
+        let curved = clip.speed(.curved(.keyframes([.at(0.0, value: 1.0), .at(2.0, value: 0.5)])))
+        let result = try await CompositionBuilder.build(
+            from: [clip, transition, curved], audioTracks: [], preset: .auto
+        )
+        let videoComposition = try #require(result.videoComposition)
+        let lastEnd = try #require(videoComposition.instructions.last).timeRange.end
+        #expect(lastEnd == result.composition.duration)
+        let valid = try await videoComposition.isValid(
+            for: result.composition,
+            timeRange: CMTimeRange(start: .zero, duration: result.composition.duration),
+            validationDelegate: nil
+        )
+        #expect(valid)
     }
 }
