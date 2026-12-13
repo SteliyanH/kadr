@@ -35,6 +35,15 @@ struct LayerWork: Sendable {
     /// The size of the region the clip is placed in, when it's in one: the frame its
     /// effects and compositors see. Added in 1.6.
     var layoutSize: CGSize?
+    /// Whether the clip is fitted into that frame, so it shows whole: then the frame
+    /// its effects see is the picture's own shape. Added in 1.6.
+    var fits = false
+
+    /// Lays the work out as `span` says, or over the whole frame without one.
+    mutating func lay(out span: LayoutSpan?) {
+        layoutSize = span?.rect.size
+        fits = span?.fit != nil
+    }
     /// Composition time to source time, from the composition track's segments. Filled
     /// in once the composition is built; speed changes make it more than an offset.
     var timeMappings: [CMTimeMapping] = []
@@ -102,7 +111,7 @@ struct LayerWork: Sendable {
     func apply(to raw: CIImage, at time: CMTime, renderSize frameSize: CGSize) -> CIImage {
         var raw = raw
         // What the clip fills: its region, or the whole frame.
-        let renderSize = layoutSize ?? frameSize
+        var renderSize = layoutSize ?? frameSize
         if let frameSource {
             // The renderable's frame, at the placeholder's size, which is its own.
             let placeholder = raw.extent
@@ -115,6 +124,11 @@ struct LayerWork: Sendable {
         let stored = raw.extent.size
         let orientation = orientation ?? SourceOrientation(preferredTransform: .identity, naturalSize: stored)
         let upright = orientation.displaySize.width > 0 ? orientation.displaySize : stored
+        // A fitted clip shows whole: its frame is its picture, at the size it's drawn.
+        if fits, upright.width > 0, upright.height > 0 {
+            let scale = min(renderSize.width / upright.width, renderSize.height / upright.height)
+            renderSize = CGSize(width: upright.width * scale, height: upright.height * scale)
+        }
 
         // `SourceOrientation.transform` works in top-left-origin coordinates and Core
         // Image in bottom-left-origin ones, so it's conjugated by a flip on each side.

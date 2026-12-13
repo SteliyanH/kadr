@@ -221,8 +221,17 @@ func doccSnippet_Cookbook_19() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:306
+// Kadr.docc/Cookbook.md:309
 func doccSnippet_Cookbook_20() async throws {
+    let video = Video {
+        VideoClip(url: clipURL).fit(background: .blur())
+    }
+    .preset(.cinema)
+    _ = video
+}
+
+// Kadr.docc/Cookbook.md:321
+func doccSnippet_Cookbook_21() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }
@@ -230,8 +239,8 @@ func doccSnippet_Cookbook_20() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:318
-func doccSnippet_Cookbook_21() async throws {
+// Kadr.docc/Cookbook.md:333
+func doccSnippet_Cookbook_22() async throws {
     let cover = try await Video {
         VideoClip(url: clipURL)
     }
@@ -239,8 +248,8 @@ func doccSnippet_Cookbook_21() async throws {
     _ = cover
 }
 
-// Kadr.docc/Cookbook.md:327
-func doccSnippet_Cookbook_22() async throws {
+// Kadr.docc/Cookbook.md:342
+func doccSnippet_Cookbook_23() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }
@@ -579,7 +588,7 @@ func doccSnippet_MultiTrackComposition_4() async throws {
     _ = video
 }
 
-// Kadr.docc/MultiTrackComposition.md:101
+// Kadr.docc/MultiTrackComposition.md:106
 func doccSnippet_MultiTrackComposition_5() async throws {
     let video = Video {
         VideoClip(url: main).trimmed(to: 0...10)

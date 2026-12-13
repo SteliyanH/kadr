@@ -301,6 +301,21 @@ which part of the frame to keep, use ``Video/crop(at:size:anchor:)``.
 
 ## Export
 
+### How do I show a portrait video in a landscape one without cropping it?
+
+Fit it with ``VideoClip/fit(background:)``. The whole picture shows, and the bars
+at its sides are filled with the clip itself, scaled up and blurred:
+
+```swift
+let video = Video {
+    VideoClip(url: clipURL).fit(background: .blur())
+}
+.preset(.cinema)
+```
+
+`.color(_:)` fills the bars with a colour instead, and `.clear` leaves them empty
+for the layers below. A fitted clip in a ``Region`` fits the region.
+
 ### How do I keep the file under a size limit?
 
 ```swift

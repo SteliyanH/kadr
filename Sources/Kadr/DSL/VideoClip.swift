@@ -156,6 +156,10 @@ public struct VideoClip: Clip, Sendable {
     /// via ``placed(in:)``. Added in 1.6.
     public internal(set) var region: Region?
 
+    /// What's drawn around the clip when it's fitted into its frame, or `nil` to fill
+    /// the frame. Set via ``fit(background:)``. Added in 1.6.
+    public internal(set) var fitBackground: FitBackground?
+
     /// Timeline contribution after trim and speed are applied. Returns `CMTime.zero` when
     /// the clip hasn't been trimmed (the source asset's duration isn't known synchronously
     /// — call ``metadata`` for that).
@@ -235,6 +239,7 @@ public struct VideoClip: Clip, Sendable {
         self.freezeFrames = []
         self.blendMode = nil
         self.region = nil
+        self.fitBackground = nil
     }
 
     internal init(
@@ -294,6 +299,7 @@ public struct VideoClip: Clip, Sendable {
         self.freezeFrames = []
         self.blendMode = nil
         self.region = nil
+        self.fitBackground = nil
     }
 
     // MARK: - Copy-with
@@ -544,6 +550,28 @@ public struct VideoClip: Clip, Sendable {
     /// place clips side by side for you. Pass `nil` for the whole frame. Added in 1.6.
     public func placed(in region: Region?) -> VideoClip {
         with { $0.region = region }
+    }
+
+    /// Fits the clip into its frame, the video's or its ``Region``, instead of filling
+    /// it: the whole picture shows, and `background` is drawn in the bars its shape
+    /// leaves.
+    ///
+    /// ```swift
+    /// Video {
+    ///     VideoClip(url: portraitClip).fit(background: .blur())
+    /// }
+    /// .preset(.cinema)
+    /// ```
+    ///
+    /// See ``FitBackground``. ``fill()`` goes back to filling. Added in 1.6.
+    public func fit(background: FitBackground = .clear) -> VideoClip {
+        with { $0.fitBackground = background }
+    }
+
+    /// Fills the clip's frame, cropping what doesn't fit: the default, undoing
+    /// ``fit(background:)``. Added in 1.6.
+    public func fill() -> VideoClip {
+        with { $0.fitBackground = nil }
     }
 
     /// Append a ``Compositor`` to this clip. Compositors run after ``Filter``s, per
