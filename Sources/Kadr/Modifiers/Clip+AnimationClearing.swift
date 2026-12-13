@@ -43,37 +43,13 @@ extension ImageClip {
     /// Replace the transform animation, preserving the static base. Pass
     /// `nil` to clear. Added in v0.10.1.
     public func transformAnimation(_ animation: Animation<Transform>?) -> ImageClip {
-        ImageClip(
-            image: image,
-            duration: _duration,
-            backgroundColor: backgroundColor,
-            audioURL: audioURL,
-            clipID: clipID,
-            startTime: startTime,
-            transform: transform,
-            transformAnimation: animation,
-            opacity: opacity,
-            opacityAnimation: opacityAnimation,
-            effects: effects
-        )
+        with { $0.transformAnimation = animation }
     }
 
     /// Replace the opacity animation, preserving the static base. Pass
     /// `nil` to clear. Added in v0.10.1.
     public func opacityAnimation(_ animation: Animation<Double>?) -> ImageClip {
-        ImageClip(
-            image: image,
-            duration: _duration,
-            backgroundColor: backgroundColor,
-            audioURL: audioURL,
-            clipID: clipID,
-            startTime: startTime,
-            transform: transform,
-            transformAnimation: transformAnimation,
-            opacity: opacity,
-            opacityAnimation: animation,
-            effects: effects
-        )
+        with { $0.opacityAnimation = animation }
     }
 }
 

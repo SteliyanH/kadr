@@ -56,6 +56,10 @@ public protocol MultiInputCompositor: Sendable {
 ///
 /// Internal — users get this implicitly. Custom blends override via the public modifier.
 internal struct AlphaCompositeBlender: MultiInputCompositor {
+    /// Each layer's ``BlendMode``, parallel to `images`; `nil` or missing draws the
+    /// layer over the ones below. Added in 1.6.
+    var modes: [BlendMode?] = []
+
     func process(images: [CIImage], context: CompositorContext) -> CIImage {
         // Empty composition path — return a transparent image at render size.
         guard let first = images.first else {
@@ -68,14 +72,11 @@ internal struct AlphaCompositeBlender: MultiInputCompositor {
 
         // Iteratively composite: result = source-over(layer[i], result).
         // CISourceOverCompositing puts the foreground (input) over the background.
+        // A blend mode mixes with the layers below, and the bottom layer has none.
         var result = first
-        for layer in images.dropFirst() {
-            guard let filter = CIFilter(name: "CISourceOverCompositing") else { continue }
-            filter.setValue(layer, forKey: kCIInputImageKey)
-            filter.setValue(result, forKey: kCIInputBackgroundImageKey)
-            if let output = filter.outputImage {
-                result = output
-            }
+        for (index, layer) in images.enumerated().dropFirst() {
+            let mode = modes.indices.contains(index) ? modes[index] ?? .normal : .normal
+            result = mode.draw(layer, over: result)
         }
         return result
     }

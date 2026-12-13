@@ -51,6 +51,33 @@ for `at(time:)` when it is a single element. Using `at(time:)` on each clip of a
 sequence works, but it makes every duration a hand-computed offset — and the
 arithmetic breaks the moment one clip's length changes.
 
+## Shapes and blending
+
+A layer doesn't have to cover what's below it. ``VideoClip/mask(_:feather:)`` cuts
+a clip to a ``MaskShape``, and ``VideoClip/blendMode(_:)`` mixes its colours with
+the layers below instead of drawing over them:
+
+```swift
+let video = Video {
+    VideoClip(url: main).trimmed(to: 0...10)
+    VideoClip(url: inset).trimmed(to: 0...10)
+        .at(time: 0)
+        .mask(.roundedRectangle(cornerRadius: 0.1))
+        .transform(Transform(center: .topRight, scale: 0.35, anchor: .topRight))
+    VideoClip(url: lightLeak).trimmed(to: 0...10)
+        .at(time: 0)
+        .blendMode(.screen)
+}
+```
+
+The shape is fitted to the part of the clip that's on screen before its
+``Transform``, so it keeps its shape at any scale. A ``Track`` takes a blend mode
+too, for each clip inside that has none of its own.
+
+Blending is done by kadr's compositor, so a video with a blend mode is drawn by it.
+A ``MultiInputCompositor`` set with ``Video/compositor(_:)-(MultiInputCompositor)``
+replaces kadr's blending and ignores the modes.
+
 ## What multi-track costs
 
 A composition with any clip carrying an explicit start time, a `Track`, or a
@@ -72,5 +99,7 @@ instead of *Track 2*.
 
 - ``Track``
 - ``Transform``
+- ``MaskShape``
+- ``BlendMode``
 - ``Clip/startTime``
 - <doc:CustomCompositors>

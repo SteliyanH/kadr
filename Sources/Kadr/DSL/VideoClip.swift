@@ -148,6 +148,10 @@ public struct VideoClip: Clip, Sendable {
     /// via ``freeze(at:for:)-(CMTime,CMTime)``. Added in 1.6.
     public internal(set) var freezeFrames: [FreezeFrame]
 
+    /// How the clip's colours mix with the layers below it, or `nil` to draw it over
+    /// them. Set via ``blendMode(_:)``. Added in 1.6.
+    public internal(set) var blendMode: BlendMode?
+
     /// Timeline contribution after trim and speed are applied. Returns `CMTime.zero` when
     /// the clip hasn't been trimmed (the source asset's duration isn't known synchronously
     /// — call ``metadata`` for that).
@@ -225,6 +229,7 @@ public struct VideoClip: Clip, Sendable {
         self.opacity = nil
         self.opacityAnimation = nil
         self.freezeFrames = []
+        self.blendMode = nil
     }
 
     internal init(
@@ -282,6 +287,7 @@ public struct VideoClip: Clip, Sendable {
         self.opacity = opacity
         self.opacityAnimation = opacityAnimation
         self.freezeFrames = []
+        self.blendMode = nil
     }
 
     // MARK: - Copy-with
@@ -507,6 +513,18 @@ public struct VideoClip: Clip, Sendable {
     /// ```
     public func opacity(_ base: Double, animation: Animation<Double>) -> VideoClip {
         with { $0.opacity = base; $0.opacityAnimation = animation }
+    }
+
+    /// Mixes the clip's colours with the layers below it, the clips and Tracks
+    /// declared before it that play at the same time, instead of drawing over them.
+    ///
+    /// ```swift
+    /// VideoClip(url: lightLeak).trimmed(to: 0...6).at(time: 0).blendMode(.screen)
+    /// ```
+    ///
+    /// See ``BlendMode``. Pass `nil` to go back to drawing over them. Added in 1.6.
+    public func blendMode(_ mode: BlendMode?) -> VideoClip {
+        with { $0.blendMode = mode }
     }
 
     /// Append a ``Compositor`` to this clip. Compositors run after ``Filter``s, per

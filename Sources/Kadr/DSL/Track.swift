@@ -60,6 +60,11 @@ public struct Track: Clip, Sendable {
     /// frame, in the order they were added. Set via ``effect(_:)``. Added in 1.5.
     public let effects: [any VideoEffect]
 
+    /// How the Track's clips mix with the layers below the Track, or `nil` to draw
+    /// them over. A clip inside with its own ``Clip/blendMode`` keeps it. Set via
+    /// ``blendMode(_:)``. Added in 1.6.
+    public let blendMode: BlendMode?
+
     /// Build a track that starts at composition time `.zero` (composition's t=0).
     public init(name: String? = nil, @VideoBuilder _ content: () -> [any Clip]) {
         self.clips = content()
@@ -67,6 +72,7 @@ public struct Track: Clip, Sendable {
         self.name = name
         self.opacityFactor = 1.0
         self.effects = []
+        self.blendMode = nil
     }
 
     /// Build a track anchored at a `CMTime` start position.
@@ -76,6 +82,7 @@ public struct Track: Clip, Sendable {
         self.name = name
         self.opacityFactor = 1.0
         self.effects = []
+        self.blendMode = nil
     }
 
     /// Build a track anchored at a `TimeInterval` start position. Convenience overload.
@@ -84,18 +91,19 @@ public struct Track: Clip, Sendable {
     }
 
     /// Internal init used by modifiers to rebuild the track with mutated fields.
-    internal init(clips: [any Clip], startTime: CMTime?, name: String?, opacityFactor: Double, effects: [any VideoEffect]) {
+    internal init(clips: [any Clip], startTime: CMTime?, name: String?, opacityFactor: Double, effects: [any VideoEffect], blendMode: BlendMode?) {
         self.clips = clips
         self.startTime = startTime
         self.name = name
         self.opacityFactor = opacityFactor
         self.effects = effects
+        self.blendMode = blendMode
     }
 
     /// Adds a ``VideoEffect`` to the Track. It draws on the Track's clips composited
     /// together, on the video's frame, as they play. Added in 1.5.
     public func effect(_ effect: any VideoEffect) -> Track {
-        Track(clips: clips, startTime: startTime, name: name, opacityFactor: opacityFactor, effects: effects + [effect])
+        Track(clips: clips, startTime: startTime, name: name, opacityFactor: opacityFactor, effects: effects + [effect], blendMode: blendMode)
     }
 
     /// Apply a per-track opacity factor in `0...1`. Multiplies every inner clip's
@@ -115,7 +123,23 @@ public struct Track: Clip, Sendable {
     /// Composes with per-clip `.opacity(_:)`: a clip at `.opacity(0.8)` inside this
     /// track at `.opacity(0.5)` renders at effective opacity `0.4`. Added in v0.10.
     public func opacity(_ factor: Double) -> Track {
-        Track(clips: clips, startTime: startTime, name: name, opacityFactor: factor, effects: effects)
+        Track(clips: clips, startTime: startTime, name: name, opacityFactor: factor, effects: effects, blendMode: blendMode)
+    }
+
+    /// Mixes the Track's clips with the layers below it instead of drawing them over.
+    ///
+    /// ```swift
+    /// Track(at: 0) {
+    ///     VideoClip(url: dustA).trimmed(to: 0...4)
+    ///     VideoClip(url: dustB).trimmed(to: 0...4)
+    /// }
+    /// .blendMode(.screen)
+    /// ```
+    ///
+    /// The mode applies to each clip inside that has none of its own. See
+    /// ``BlendMode``. Added in 1.6.
+    public func blendMode(_ mode: BlendMode?) -> Track {
+        Track(clips: clips, startTime: startTime, name: name, opacityFactor: opacityFactor, effects: effects, blendMode: mode)
     }
 
     /// How long the track plays, in track-relative time: its clips one after

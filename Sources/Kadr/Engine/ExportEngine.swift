@@ -173,6 +173,10 @@ internal enum ExportEngine {
                     exportSession.outputURL = config.outputURL
                     exportSession.outputFileType = .mp4
                     exportSession.audioMix = config.audioMix
+                    // The whole composition, edits included. Left to itself the session
+                    // sometimes stopped at the last frame read from a file: under load, a
+                    // freeze frame at the end of a video came out cut off or missing.
+                    exportSession.timeRange = CMTimeRange(start: .zero, duration: config.composition.duration)
                     // Preserve audio pitch when clips are time-scaled by .speed(_:)
                     exportSession.audioTimePitchAlgorithm = .spectral
 

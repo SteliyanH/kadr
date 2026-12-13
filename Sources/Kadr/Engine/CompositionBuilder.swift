@@ -50,7 +50,7 @@ internal enum CompositionBuilder {
         hasRenderableOverlays: Bool = false
     ) -> Route {
         let compositorWork = multiInputCompositor != nil || !videoEffects.isEmpty || hasRenderableOverlays
-            || hasDirectLayerWork(clips)
+            || hasDirectLayerWork(clips) || hasBlendModes(clips)
         if usesMultiTrackPath(clips) { return .multiTrack(inCompositor: compositorWork || hasTransitionGroups(clips)) }
         if clips.contains(where: { $0 is any TransitionClip }) {
             // A custom transition is drawn by the compositor.
@@ -83,6 +83,17 @@ internal enum CompositionBuilder {
             direct += track.clips
         }
         return direct.contains(where: LayerWork.isNeeded)
+    }
+
+    /// Whether a clip or Track this build draws mixes with the layers below in a
+    /// ``BlendMode`` other than normal, which only the compositor can do. A Track
+    /// that holds Tracks is built separately, so only its own mode counts here.
+    static func hasBlendModes(_ clips: [any Clip]) -> Bool {
+        clips.contains { clip in
+            if BlendSpan.blends(clip.blendMode) { return true }
+            guard let track = clip as? Track, !track.clips.contains(where: { $0 is Track }) else { return false }
+            return track.clips.contains { BlendSpan.blends($0.blendMode) }
+        }
     }
 
     static func build(
@@ -169,7 +180,7 @@ internal enum CompositionBuilder {
                 result.append(Track(
                     clips: try await preparingRenderables(in: track.clips, setup: setup),
                     startTime: track.startTime, name: track.name,
-                    opacityFactor: track.opacityFactor, effects: track.effects
+                    opacityFactor: track.opacityFactor, effects: track.effects, blendMode: track.blendMode
                 ))
             case is VideoClip, is ImageClip, is TitleSequence, is PreparedRenderable, is any TransitionClip:
                 result.append(clip)
@@ -271,6 +282,15 @@ internal enum CompositionBuilder {
                 LayerWork(range: CMTimeRange(start: start, end: end), clip: clip)
             )
         }
+        // Blend modes of the pieces inserted below, by the composition track they're
+        // drawn under.
+        var blendModes: [CMPersistentTrackID: [BlendSpan]] = [:]
+        func recordBlend(_ mode: BlendMode?, on track: AVMutableCompositionTrack, from start: CMTime, to end: CMTime) {
+            guard runsInCompositor, BlendSpan.blends(mode), let mode else { return }
+            blendModes[track.trackID, default: []].append(
+                BlendSpan(range: CMTimeRange(start: start, end: end), mode: mode)
+            )
+        }
         let compositionAudioTrack = composition.addMutableTrack(
             withMediaType: .audio,
             preferredTrackID: kCMPersistentTrackID_Invalid
@@ -298,8 +318,13 @@ internal enum CompositionBuilder {
         let cropOffset = cropRect?.origin ?? .zero
         func addGroup(_ clips: [any Clip], from start: CMTime, track: Track? = nil) async throws {
             let laidOut = try await layOutGroup(
-                clips, from: start, in: composition, preset: preset, cropOffset: cropOffset, work: &groupWork
+                clips, from: start, in: composition, preset: preset, cropOffset: cropOffset, work: &groupWork,
+                trackBlendMode: track?.blendMode
             )
+            // The compositor draws the group as one layer, under its first track.
+            for span in laidOut.blendModes {
+                recordBlend(span.mode, on: laidOut.videoTracks[0], from: span.range.start, to: span.range.end)
+            }
             var group = laidOut.group
             if let track {
                 group.opacity = track.opacityFactor
@@ -341,6 +366,7 @@ internal enum CompositionBuilder {
                     volumes: &clipVolumes
                 )
                 recordWork(clip, on: mainTrack, from: beforeIP, to: insertion)
+                recordBlend(clip.blendMode, on: mainTrack, from: beforeIP, to: insertion)
                 if contributesAudio {
                     clipAudioRanges.append(CMTimeRange(start: beforeIP, duration: CMTimeSubtract(insertion, beforeIP)))
                 }
@@ -407,6 +433,7 @@ internal enum CompositionBuilder {
                         preset: preset
                     )
                     clipAudioRanges.append(CMTimeRange(start: beforeIP, duration: CMTimeSubtract(insertion, beforeIP)))
+                    recordBlend(track.blendMode, on: parallelTrack, from: beforeIP, to: insertion)
                     // v0.10 — apply track opacity to the entire pre-rendered piece.
                     if track.opacityFactor != 1.0 {
                         parallelAnimations.append(ClipAnimationInfo(
@@ -432,6 +459,7 @@ internal enum CompositionBuilder {
                             volumes: &clipVolumes
                         )
                         recordWork(innerClip, on: parallelTrack, from: beforeIP, to: insertion)
+                        recordBlend(innerClip.blendMode ?? track.blendMode, on: parallelTrack, from: beforeIP, to: insertion)
                         if contributesAudio {
                             clipAudioRanges.append(CMTimeRange(start: beforeIP, duration: CMTimeSubtract(insertion, beforeIP)))
                         }
@@ -469,6 +497,7 @@ internal enum CompositionBuilder {
                     volumes: &clipVolumes
                 )
                 recordWork(clip, on: parallelTrack, from: beforeIP, to: insertion)
+                recordBlend(clip.blendMode, on: parallelTrack, from: beforeIP, to: insertion)
                 if contributesAudio {
                     clipAudioRanges.append(CMTimeRange(start: beforeIP, duration: CMTimeSubtract(insertion, beforeIP)))
                 }
@@ -547,6 +576,7 @@ internal enum CompositionBuilder {
             kadrInstruction.overlays = try await preparedOverlays(renderableOverlays, duration: totalDuration, setup: setup)
             kadrInstruction.multiInputCompositor = multiInputCompositor
             kadrInstruction.compositorWindow = compositorWindow
+            kadrInstruction.blendModes = blendModes
             // Custom compositor needs to know which track IDs to pull source frames from,
             // in declaration order (the MultiInputCompositor contract: later = on top).
             kadrInstruction.setRequiredSourceTrackIDs(videoTracks.map { $0.trackID })
@@ -611,6 +641,8 @@ internal enum CompositionBuilder {
         /// The clips' audio, crossfaded through the transitions.
         let audioParameters: [AVMutableAudioMixInputParameters]
         let clipAudioRanges: [CMTimeRange]
+        /// The clips' blend modes, for the layer the group is drawn as.
+        let blendModes: [BlendSpan]
     }
 
     /// Lays `clips`, a run with transitions, out from `start` on two alternating tracks
@@ -623,7 +655,8 @@ internal enum CompositionBuilder {
         in composition: AVMutableComposition,
         preset: Preset,
         cropOffset: CGPoint,
-        work: inout [CMPersistentTrackID: [LayerWork]]
+        work: inout [CMPersistentTrackID: [LayerWork]],
+        trackBlendMode: BlendMode? = nil
     ) async throws -> LaidOutGroup {
         let plan = try planTransitions(clips: clips)
         guard
@@ -641,10 +674,14 @@ internal enum CompositionBuilder {
         var animations: [[ClipAnimationInfo]] = [[], []]
         var pieces: [TransitionGroup.Piece] = []
         var groupWork: [CMPersistentTrackID: [LayerWork]] = [:]
+        var blendModes: [BlendSpan] = []
         let layout = try await placeAlternating(
             plan, videoTracks: videoTracks, audioTracks: audioTracks, from: start, preset: preset
         ) { clip, track, range in
             pieces.append(TransitionGroup.Piece(trackID: track.trackID, range: range))
+            if let mode = clip.blendMode ?? trackBlendMode, BlendSpan.blends(mode) {
+                blendModes.append(BlendSpan(range: range, mode: mode))
+            }
             if LayerWork.isNeeded(for: clip) {
                 groupWork[track.trackID, default: []].append(LayerWork(range: range, clip: clip))
             }
@@ -697,7 +734,8 @@ internal enum CompositionBuilder {
             audioParameters: buildClipAudioCrossfadeParams(
                 placements: layout.placements, audioTracks: audioTracks, clipVolumes: layout.clipVolumes
             ),
-            clipAudioRanges: layout.clipAudioRanges
+            clipAudioRanges: layout.clipAudioRanges,
+            blendModes: blendModes
         )
     }
 

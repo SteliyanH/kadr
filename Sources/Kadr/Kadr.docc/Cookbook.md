@@ -205,6 +205,41 @@ let video = Video {
 
 <doc:MultiTrackComposition> covers layers and tracks.
 
+### How do I show a video in a circle?
+
+Cut the clip to a shape with ``VideoClip/mask(_:feather:)``. Outside the shape
+the clip is transparent, so the layer below shows through:
+
+```swift
+let video = Video {
+    VideoClip(url: main)
+    VideoClip(url: inset)
+        .at(time: 0)
+        .mask(.circle)
+        .transform(Transform(center: .normalized(x: 0.96, y: 0.96), scale: 0.3, anchor: .bottomRight))
+}
+```
+
+The other shapes are `.ellipse`, `.rectangle` and
+`.roundedRectangle(cornerRadius:)`. A `feather:` softens the edge.
+
+### How do I add a light leak or a film-dust overlay?
+
+Put the overlay clip on a layer above and blend it with ``BlendMode/screen``.
+Screen keeps only what's lighter than black, so footage shot on black adds its
+light and nothing else:
+
+```swift
+let video = Video {
+    VideoClip(url: main).trimmed(to: 0...6)
+    VideoClip(url: lightLeak).trimmed(to: 0...6)
+        .at(time: 0)
+        .blendMode(.screen)
+}
+```
+
+Use ``BlendMode/multiply`` for the opposite, a dark texture on white.
+
 ### How do I remove a green screen?
 
 ```swift

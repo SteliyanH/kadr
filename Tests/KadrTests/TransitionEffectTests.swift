@@ -107,7 +107,9 @@ struct TransitionEffectTests {
         // Fully overlapping, the transition runs 0–1 s: half way, blue covers the left half.
         #expect(try await colour(in: url, at: 0.5, x: 16) == .blue)
         #expect(try await colour(in: url, at: 0.5, x: 112) == .red)
-        #expect(try await colour(in: url, at: 1.5, x: 112) == .blue)
+        // Near the end it covers nearly all of it. (The video is 1 s long; a frame
+        // asked for past the end sometimes came back and sometimes failed.)
+        #expect(try await colour(in: url, at: 0.95, x: 112) == .blue)
     }
 
     @Test func itOverlapsItsClipsLikeADissolve() async throws {

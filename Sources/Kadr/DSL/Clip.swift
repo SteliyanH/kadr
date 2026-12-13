@@ -46,6 +46,10 @@ public protocol Clip: Sendable {
 
     /// Optional clip-relative keyframe animation driving ``opacity``. Added in v0.8.
     var opacityAnimation: Animation<Double>? { get }
+
+    /// How the clip's colours mix with the layers below it. `nil` (the default) draws
+    /// it over them, as ``BlendMode/normal`` does. Added in 1.6.
+    var blendMode: BlendMode? { get }
 }
 
 public extension Clip {
@@ -72,6 +76,10 @@ public extension Clip {
 
     /// Default: nil. Media-clip types override with storage.
     var opacityAnimation: Animation<Double>? { nil }
+
+    /// Default: nil, drawn over the layers below. ``VideoClip``, ``ImageClip`` and
+    /// ``Track`` override it with storage.
+    var blendMode: BlendMode? { nil }
 }
 
 extension Clip {
