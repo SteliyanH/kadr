@@ -27,6 +27,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   `.kenBurns(by:)` alternates a push in and a pull back, and `.background(_:)`
   fills the frame behind images that don't. The "Building a Slideshow" article
   uses it.
+- **Shape masks**: `VideoClip.mask(.circle)` and `ImageClip.mask(_:feather:)` cut a
+  clip to a `MaskShape`: `.circle`, `.ellipse`, `.rectangle` or
+  `.roundedRectangle(cornerRadius:)`, with an optional soft edge. The shape fits
+  the part of the clip that's on screen, before its transform. It's a
+  `ShapeMaskEffect`, which is `Codable`, so a saved project keeps it.
+- **Blend modes**: `.blendMode(_:)` on `VideoClip`, `ImageClip` and `Track` mixes a
+  layer with the ones below it: screen, multiply, overlay, soft and hard light,
+  darken, lighten, dodge, burn, difference, exclusion, hue, saturation, colour,
+  luminosity and add. `Clip.blendMode` reads it. kadr's compositor does the
+  blending; a video's own `MultiInputCompositor` replaces it.
+
+### Changed
+
+- `ImageClip`'s properties are now `public internal(set) var` instead of
+  `public let`, like `VideoClip`'s. Reading them is unchanged.
 
 ### Fixed
 
@@ -34,6 +49,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   "The video could not be composed" (-11841). AVFoundation rounds each scaled
   segment of the curve, so the clip could end a tick later than kadr placed it;
   its length is now read back from the composition.
+- Export now asks for the whole composition. Left to choose, the export session
+  sometimes stopped at the last frame read from a file, so under load a freeze
+  at the end of a video came out cut short or missing.
 
 ## [1.5.0] - 2026-12-10
 

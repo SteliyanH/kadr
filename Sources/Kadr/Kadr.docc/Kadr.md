@@ -68,6 +68,7 @@ let url = try await Video {
 - ``Track``
 - ``VideoClip/at(time:)-(CMTime)``
 - ``VideoClip/at(time:)-(TimeInterval)``
+- ``BlendMode``
 - ``MultiInputCompositor``
 - ``Video/compositor(_:)-(MultiInputCompositor)``
 - ``Video/compositor(_:)-(([CIImage],CompositorContext)->CIImage)``
@@ -142,6 +143,9 @@ let url = try await Video {
 - ``VideoClip/crop(at:size:anchor:)``
 - ``VideoClip/mask(_:)-(CIImage)``
 - ``VideoClip/mask(_:)-(PlatformImage)``
+- ``VideoClip/mask(_:feather:)``
+- ``MaskShape``
+- ``ShapeMaskEffect``
 - ``CropRegion``
 
 ### Custom Processing
