@@ -101,9 +101,12 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
             guard let window = instruction?.compositorWindow else { return true }
             return window.containsTime(request.compositionTime)
         }()
-        let compositor: any MultiInputCompositor = useUserCompositor
-            ? (instruction!.multiInputCompositor!)
-            : AlphaCompositeBlender()
+        let compositor: any MultiInputCompositor
+        if useUserCompositor {
+            compositor = instruction!.multiInputCompositor!
+        } else {
+            compositor = AlphaCompositeBlender(modes: [])
+        }
 
         // Pull each track's source frame in instruction declaration order. AVFoundation
         // returns the buffer in the format we requested via `sourcePixelBufferAttributes`.
@@ -153,12 +156,19 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
             images = transition.draw(images, trackIDs: drawnTrackIDs, at: request.compositionTime, renderSize: renderContext.size)
         }
 
-        // Run the user's (or default) compositor.
+        // Run the user's (or default) compositor. The default one mixes each layer in
+        // its clip's blend mode.
         let context = CompositorContext(
             time: request.compositionTime,
             renderSize: renderContext.size
         )
-        var output = compositor.process(images: images, context: context)
+        var output: CIImage
+        if !useUserCompositor, let instruction, !instruction.blendModes.isEmpty, images.count == drawnTrackIDs.count {
+            let modes = drawnTrackIDs.map { instruction.blendMode(for: $0, at: request.compositionTime) }
+            output = AlphaCompositeBlender(modes: modes).process(images: images, context: context)
+        } else {
+            output = compositor.process(images: images, context: context)
+        }
         // The video's effects, on every clip composited — the frame as it's written:
         // opaque, black where nothing is drawn. Mid-dissolve the composite is
         // translucent (each side faded by its ramp), and an effect that reads colour
@@ -261,6 +271,14 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
     /// Overlays drawn by code, last, in the order they were added. Added in 1.5.
     var overlays: [PreparedOverlay] = []
 
+    /// Blend modes of the clips drawn on each track, by the composition time they
+    /// play. A track without an entry draws over the layers below. Added in 1.6.
+    var blendModes: [CMPersistentTrackID: [BlendSpan]] = [:]
+
+    func blendMode(for trackID: CMPersistentTrackID, at time: CMTime) -> BlendMode? {
+        blendModes[trackID]?.first { $0.range.containsTime(time) }?.mode
+    }
+
     /// The custom transition this instruction draws, if it's one. Added in 1.5.
     var customTransition: CustomTransitionWork?
 
@@ -302,5 +320,16 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
             geometryStore[trackID] = geometry
             return geometry
         }
+    }
+}
+
+/// A clip's blend mode over the composition time it plays.
+struct BlendSpan: Sendable {
+    let range: CMTimeRange
+    let mode: BlendMode
+
+    /// Whether `mode` needs the compositor: anything but drawing over.
+    static func blends(_ mode: BlendMode?) -> Bool {
+        mode != nil && mode != .normal
     }
 }

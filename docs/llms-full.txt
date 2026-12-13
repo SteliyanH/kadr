@@ -816,6 +816,41 @@ let video = Video {
 
 <doc:MultiTrackComposition> covers layers and tracks.
 
+### How do I show a video in a circle?
+
+Cut the clip to a shape with ``VideoClip/mask(_:feather:)``. Outside the shape
+the clip is transparent, so the layer below shows through:
+
+```swift
+let video = Video {
+    VideoClip(url: main)
+    VideoClip(url: inset)
+        .at(time: 0)
+        .mask(.circle)
+        .transform(Transform(center: .normalized(x: 0.96, y: 0.96), scale: 0.3, anchor: .bottomRight))
+}
+```
+
+The other shapes are `.ellipse`, `.rectangle` and
+`.roundedRectangle(cornerRadius:)`. A `feather:` softens the edge.
+
+### How do I add a light leak or a film-dust overlay?
+
+Put the overlay clip on a layer above and blend it with ``BlendMode/screen``.
+Screen keeps only what's lighter than black, so footage shot on black adds its
+light and nothing else:
+
+```swift
+let video = Video {
+    VideoClip(url: main).trimmed(to: 0...6)
+    VideoClip(url: lightLeak).trimmed(to: 0...6)
+        .at(time: 0)
+        .blendMode(.screen)
+}
+```
+
+Use ``BlendMode/multiply`` for the opposite, a dark texture on white.
+
 ### How do I remove a green screen?
 
 ```swift
@@ -1618,6 +1653,33 @@ for `at(time:)` when it is a single element. Using `at(time:)` on each clip of a
 sequence works, but it makes every duration a hand-computed offset — and the
 arithmetic breaks the moment one clip's length changes.
 
+## Shapes and blending
+
+A layer doesn't have to cover what's below it. ``VideoClip/mask(_:feather:)`` cuts
+a clip to a ``MaskShape``, and ``VideoClip/blendMode(_:)`` mixes its colours with
+the layers below instead of drawing over them:
+
+```swift
+let video = Video {
+    VideoClip(url: main).trimmed(to: 0...10)
+    VideoClip(url: inset).trimmed(to: 0...10)
+        .at(time: 0)
+        .mask(.roundedRectangle(cornerRadius: 0.1))
+        .transform(Transform(center: .topRight, scale: 0.35, anchor: .topRight))
+    VideoClip(url: lightLeak).trimmed(to: 0...10)
+        .at(time: 0)
+        .blendMode(.screen)
+}
+```
+
+The shape is fitted to the part of the clip that's on screen before its
+``Transform``, so it keeps its shape at any scale. A ``Track`` takes a blend mode
+too, for each clip inside that has none of its own.
+
+Blending is done by kadr's compositor, so a video with a blend mode is drawn by it.
+A ``MultiInputCompositor`` set with ``Video/compositor(_:)-(MultiInputCompositor)``
+replaces kadr's blending and ignores the modes.
+
 ## What multi-track costs
 
 A composition with any clip carrying an explicit start time, a `Track`, or a
@@ -1639,6 +1701,8 @@ instead of *Track 2*.
 
 - ``Track``
 - ``Transform``
+- ``MaskShape``
+- ``BlendMode``
 - ``Clip/startTime``
 - <doc:CustomCompositors>
 
