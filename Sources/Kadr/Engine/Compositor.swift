@@ -9,7 +9,8 @@ public struct CompositorContext: Sendable {
     /// The composition time of the frame being processed.
     public let time: CMTime
 
-    /// The engine's render canvas size in pixels (post-crop, post-preset).
+    /// The engine's render canvas size in pixels (post-crop, post-preset). For a
+    /// compositor on a clip placed in a ``Region``, the size of the region.
     public let renderSize: CGSize
 
     public init(time: CMTime, renderSize: CGSize) {

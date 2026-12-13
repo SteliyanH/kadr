@@ -111,7 +111,8 @@ public struct EffectContext: Sendable {
     public let compositionTime: CMTime
     /// How long the clip plays.
     public let duration: CMTime
-    /// The size of the video's frame, in pixels.
+    /// The size of the video's frame, in pixels. For an effect on a clip placed in a
+    /// ``Region``, the size of the region: the frame the clip fills.
     public let renderSize: CGSize
 
     public init(time: CMTime, compositionTime: CMTime, duration: CMTime, renderSize: CGSize) {

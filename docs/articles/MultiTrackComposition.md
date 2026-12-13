@@ -51,6 +51,47 @@ for `at(time:)` when it is a single element. Using `at(time:)` on each clip of a
 sequence works, but it makes every duration a hand-computed offset — and the
 arithmetic breaks the moment one clip's length changes.
 
+## Splitting the frame
+
+A clip normally fills the whole frame. ``VideoClip/placed(in:)`` gives it a
+``Region`` of the frame instead, in fractions from the top left. It fills the
+region the same way, centred, and is cut off at the region's edges. Its
+``Transform`` then works inside the region, so `.center` is the region's centre:
+
+```swift
+let video = Video {
+    VideoClip(url: main).trimmed(to: 0...10)
+    VideoClip(url: inset).trimmed(to: 0...10)
+        .at(time: 0)
+        .placed(in: Region(x: 0.6, y: 0.05, width: 0.35, height: 0.35))
+}
+```
+
+``Split`` and ``Grid`` do the arithmetic for clips that share the frame. Each clip
+in the block becomes a ``Track`` placed in its part, so a pane can be a `Track` of
+its own with clips one after another and transitions between them:
+
+```swift
+let video = Video {
+    Grid(columns: 2) {
+        VideoClip(url: a).trimmed(to: 0...6)
+        VideoClip(url: b).trimmed(to: 0...6)
+        Track {
+            VideoClip(url: jump).trimmed(to: 0...3)
+            Transition.dissolve(duration: 0.5)
+            VideoClip(url: spin).trimmed(to: 0...3)
+        }
+        VideoClip(url: wave).trimmed(to: 0...6)
+    }
+    .spacing(0.02)
+}
+```
+
+The gap left by `.spacing(_:)` is a fraction of the frame's shorter side, so it's
+as wide across as it is down; what's below shows through it. A clip's effects,
+such as a ``MaskShape``, see the region as their frame. kadr's compositor does the
+cutting, so a video with a region is drawn by it.
+
 ## Shapes and blending
 
 A layer doesn't have to cover what's below it. ``VideoClip/mask(_:feather:)`` cuts
@@ -99,6 +140,9 @@ instead of *Track 2*.
 
 - ``Track``
 - ``Transform``
+- ``Region``
+- ``Split``
+- ``Grid``
 - ``MaskShape``
 - ``BlendMode``
 - ``Clip/startTime``

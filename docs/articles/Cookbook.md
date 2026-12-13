@@ -205,6 +205,25 @@ let video = Video {
 
 <doc:MultiTrackComposition> covers layers and tracks.
 
+### How do I show two videos side by side?
+
+Put them in a ``Split``. Each one fills its half of the frame, cut off at the
+edge, and both play at once:
+
+```swift
+let video = Video {
+    Split(.horizontal) {
+        VideoClip(url: a).trimmed(to: 0...10)
+        VideoClip(url: b).trimmed(to: 0...10)
+    }
+    .spacing(0.01)
+}
+```
+
+`.vertical` stacks them, `.sizes(2, 1)` gives the first two thirds of the frame,
+and ``Grid`` lays out four or more in rows. To put one clip in any part of the
+frame, use ``VideoClip/placed(in:)`` with a ``Region``.
+
 ### How do I show a video in a circle?
 
 Cut the clip to a shape with ``VideoClip/mask(_:feather:)``. Outside the shape

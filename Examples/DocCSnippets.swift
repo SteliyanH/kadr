@@ -156,6 +156,18 @@ func doccSnippet_Cookbook_13() async throws {
 // Kadr.docc/Cookbook.md:213
 func doccSnippet_Cookbook_14() async throws {
     let video = Video {
+        Split(.horizontal) {
+            VideoClip(url: a).trimmed(to: 0...10)
+            VideoClip(url: b).trimmed(to: 0...10)
+        }
+        .spacing(0.01)
+    }
+    _ = video
+}
+
+// Kadr.docc/Cookbook.md:232
+func doccSnippet_Cookbook_15() async throws {
+    let video = Video {
         VideoClip(url: main)
         VideoClip(url: inset)
             .at(time: 0)
@@ -165,8 +177,8 @@ func doccSnippet_Cookbook_14() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:232
-func doccSnippet_Cookbook_15() async throws {
+// Kadr.docc/Cookbook.md:251
+func doccSnippet_Cookbook_16() async throws {
     let video = Video {
         VideoClip(url: main).trimmed(to: 0...6)
         VideoClip(url: lightLeak).trimmed(to: 0...6)
@@ -176,8 +188,8 @@ func doccSnippet_Cookbook_15() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:245
-func doccSnippet_Cookbook_16() async throws {
+// Kadr.docc/Cookbook.md:264
+func doccSnippet_Cookbook_17() async throws {
     let video = Video {
         ImageClip(photo, duration: 5)                   // what shows through
         VideoClip(url: clipURL)                         // filmed on green
@@ -187,8 +199,8 @@ func doccSnippet_Cookbook_16() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:258
-func doccSnippet_Cookbook_17() async throws {
+// Kadr.docc/Cookbook.md:277
+func doccSnippet_Cookbook_18() async throws {
     let grade = try LUT(url: lutURL)                              // a .cube file
 
     let video = Video {
@@ -200,8 +212,8 @@ func doccSnippet_Cookbook_17() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:273
-func doccSnippet_Cookbook_18() async throws {
+// Kadr.docc/Cookbook.md:292
+func doccSnippet_Cookbook_19() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }
@@ -209,8 +221,8 @@ func doccSnippet_Cookbook_18() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:287
-func doccSnippet_Cookbook_19() async throws {
+// Kadr.docc/Cookbook.md:306
+func doccSnippet_Cookbook_20() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }
@@ -218,8 +230,8 @@ func doccSnippet_Cookbook_19() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:299
-func doccSnippet_Cookbook_20() async throws {
+// Kadr.docc/Cookbook.md:318
+func doccSnippet_Cookbook_21() async throws {
     let cover = try await Video {
         VideoClip(url: clipURL)
     }
@@ -227,8 +239,8 @@ func doccSnippet_Cookbook_20() async throws {
     _ = cover
 }
 
-// Kadr.docc/Cookbook.md:308
-func doccSnippet_Cookbook_21() async throws {
+// Kadr.docc/Cookbook.md:327
+func doccSnippet_Cookbook_22() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }
@@ -538,8 +550,37 @@ func doccSnippet_MultiTrackComposition_2() async throws {
     _ = video
 }
 
-// Kadr.docc/MultiTrackComposition.md:60
+// Kadr.docc/MultiTrackComposition.md:61
 func doccSnippet_MultiTrackComposition_3() async throws {
+    let video = Video {
+        VideoClip(url: main).trimmed(to: 0...10)
+        VideoClip(url: inset).trimmed(to: 0...10)
+            .at(time: 0)
+            .placed(in: Region(x: 0.6, y: 0.05, width: 0.35, height: 0.35))
+    }
+    _ = video
+}
+
+// Kadr.docc/MultiTrackComposition.md:74
+func doccSnippet_MultiTrackComposition_4() async throws {
+    let video = Video {
+        Grid(columns: 2) {
+            VideoClip(url: a).trimmed(to: 0...6)
+            VideoClip(url: b).trimmed(to: 0...6)
+            Track {
+                VideoClip(url: jump).trimmed(to: 0...3)
+                Transition.dissolve(duration: 0.5)
+                VideoClip(url: spin).trimmed(to: 0...3)
+            }
+            VideoClip(url: wave).trimmed(to: 0...6)
+        }
+        .spacing(0.02)
+    }
+    _ = video
+}
+
+// Kadr.docc/MultiTrackComposition.md:101
+func doccSnippet_MultiTrackComposition_5() async throws {
     let video = Video {
         VideoClip(url: main).trimmed(to: 0...10)
         VideoClip(url: inset).trimmed(to: 0...10)

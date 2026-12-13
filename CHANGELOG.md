@@ -38,10 +38,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   luminosity and add. `Clip.blendMode` reads it. kadr's compositor does the
   blending; a video's own `MultiInputCompositor` replaces it.
 
+- **Regions**: `.placed(in:)` on `VideoClip`, `ImageClip` and `Track` puts a clip
+  in a `Region` of the frame, in fractions from the top left (`.leftHalf`,
+  `.rightHalf`, `.topHalf`, `.bottomHalf`, or any rectangle, with `inset(by:)`
+  for a margin). The clip fills the region, centred, and is cut off at its edges;
+  its transform and its effects work inside the region. `Clip.region` reads it.
+- **`Split` and `Grid`**: `Split(.horizontal) { a; b }` plays clips side by side
+  (`.vertical` stacks them) and `Grid(columns: 2) { … }` in rows, each in its own
+  region, with `.spacing(_:)` between them and `.sizes(_:)` for a split's shares.
+  Like `Slideshow`, they're spliced into the builder: a `Track` per pane.
+
 ### Changed
 
 - `ImageClip`'s properties are now `public internal(set) var` instead of
   `public let`, like `VideoClip`'s. Reading them is unchanged.
+- `Track`'s properties are now `public internal(set) var` too.
+- An effect or compositor on a clip placed in a region gets the region's size as
+  its context's `renderSize`.
 
 ### Fixed
 

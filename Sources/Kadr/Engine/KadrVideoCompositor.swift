@@ -142,6 +142,10 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
             if let geometry = instruction.flatMap({ geometry(for: trackID, in: $0) }) {
                 image = geometry.place(image, at: request.compositionTime, renderSize: renderContext.size)
             }
+            // A clip placed in a region is cut off at its edges.
+            if let instruction, let region = instruction.region(for: trackID, at: request.compositionTime) {
+                image = region.clip(image, frameHeight: renderContext.size.height, offset: instruction.cropOffset)
+            }
             // A Track's effects, on its clips placed on the video's frame.
             if let effects = instruction?.trackEffects[trackID] {
                 image = effects.apply(to: image, at: request.compositionTime, renderSize: renderContext.size)
@@ -222,6 +226,9 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
             if let geometry = geometry(for: trackID, in: instruction) {
                 image = geometry.place(image, at: time, renderSize: group.canvasSize)
             }
+            if let region = instruction.region(for: trackID, at: time) {
+                image = region.clip(image, frameHeight: group.canvasSize.height)
+            }
             placed[trackID] = image
         }
         return group.draw(placed, at: time, renderSize: renderSize)
@@ -279,6 +286,17 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
         blendModes[trackID]?.first { $0.range.containsTime(time) }?.mode
     }
 
+    /// The regions the clips on each track are placed in, by the composition time
+    /// they play, on the canvas. A track without an entry fills the frame. Added in 1.6.
+    var regions: [CMPersistentTrackID: [RegionSpan]] = [:]
+    /// Where the video's crop starts on the canvas, from the top left: what a region
+    /// moves by on a track drawn straight onto the cropped frame.
+    var cropOffset: CGPoint = .zero
+
+    func region(for trackID: CMPersistentTrackID, at time: CMTime) -> RegionSpan? {
+        regions[trackID]?.first { $0.range.containsTime(time) }
+    }
+
     /// The custom transition this instruction draws, if it's one. Added in 1.5.
     var customTransition: CustomTransitionWork?
 
@@ -320,6 +338,23 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
             geometryStore[trackID] = geometry
             return geometry
         }
+    }
+}
+
+/// The part of the frame a clip is placed in, over the composition time it plays.
+struct RegionSpan: Sendable {
+    let range: CMTimeRange
+    /// In pixels of the canvas, the preset's frame before the video's crop, from the
+    /// top left.
+    let rect: CGRect
+
+    /// `image`, drawn on a frame `frameHeight` tall whose top left is at `offset` on
+    /// the canvas, cut to the region.
+    func clip(_ image: CIImage, frameHeight: CGFloat, offset: CGPoint = .zero) -> CIImage {
+        let local = rect.offsetBy(dx: -offset.x, dy: -offset.y)
+        return image.cropped(to: CGRect(
+            x: local.minX, y: frameHeight - local.maxY, width: local.width, height: local.height
+        ))
     }
 }
 

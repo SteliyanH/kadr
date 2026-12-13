@@ -152,6 +152,10 @@ public struct VideoClip: Clip, Sendable {
     /// them. Set via ``blendMode(_:)``. Added in 1.6.
     public internal(set) var blendMode: BlendMode?
 
+    /// The part of the frame the clip is placed in, or `nil` for the whole frame. Set
+    /// via ``placed(in:)``. Added in 1.6.
+    public internal(set) var region: Region?
+
     /// Timeline contribution after trim and speed are applied. Returns `CMTime.zero` when
     /// the clip hasn't been trimmed (the source asset's duration isn't known synchronously
     /// — call ``metadata`` for that).
@@ -230,6 +234,7 @@ public struct VideoClip: Clip, Sendable {
         self.opacityAnimation = nil
         self.freezeFrames = []
         self.blendMode = nil
+        self.region = nil
     }
 
     internal init(
@@ -288,6 +293,7 @@ public struct VideoClip: Clip, Sendable {
         self.opacityAnimation = opacityAnimation
         self.freezeFrames = []
         self.blendMode = nil
+        self.region = nil
     }
 
     // MARK: - Copy-with
@@ -525,6 +531,19 @@ public struct VideoClip: Clip, Sendable {
     /// See ``BlendMode``. Pass `nil` to go back to drawing over them. Added in 1.6.
     public func blendMode(_ mode: BlendMode?) -> VideoClip {
         with { $0.blendMode = mode }
+    }
+
+    /// Places the clip in `region`, a part of the frame, instead of the whole of it.
+    ///
+    /// ```swift
+    /// VideoClip(url: reaction).trimmed(to: 0...8).at(time: 0).placed(in: .rightHalf)
+    /// ```
+    ///
+    /// The clip fills the region as it would the frame, centred, and is cut off at its
+    /// edges. Its ``transform(_:)`` works inside the region. ``Split`` and ``Grid``
+    /// place clips side by side for you. Pass `nil` for the whole frame. Added in 1.6.
+    public func placed(in region: Region?) -> VideoClip {
+        with { $0.region = region }
     }
 
     /// Append a ``Compositor`` to this clip. Compositors run after ``Filter``s, per

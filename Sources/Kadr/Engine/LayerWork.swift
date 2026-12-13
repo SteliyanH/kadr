@@ -32,6 +32,9 @@ struct LayerWork: Sendable {
 
     /// How the source is turned upright. Filled in once the composition is built.
     var orientation: SourceOrientation?
+    /// The size of the region the clip is placed in, when it's in one: the frame its
+    /// effects and compositors see. Added in 1.6.
+    var layoutSize: CGSize?
     /// Composition time to source time, from the composition track's segments. Filled
     /// in once the composition is built; speed changes make it more than an offset.
     var timeMappings: [CMTimeMapping] = []
@@ -96,8 +99,10 @@ struct LayerWork: Sendable {
 
     /// `raw`, a source frame as stored, with the work applied, still as stored so the
     /// layer instruction's geometry places it as before.
-    func apply(to raw: CIImage, at time: CMTime, renderSize: CGSize) -> CIImage {
+    func apply(to raw: CIImage, at time: CMTime, renderSize frameSize: CGSize) -> CIImage {
         var raw = raw
+        // What the clip fills: its region, or the whole frame.
+        let renderSize = layoutSize ?? frameSize
         if let frameSource {
             // The renderable's frame, at the placeholder's size, which is its own.
             let placeholder = raw.extent

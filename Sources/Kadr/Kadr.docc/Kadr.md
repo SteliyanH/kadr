@@ -69,6 +69,8 @@ let url = try await Video {
 - ``VideoClip/at(time:)-(CMTime)``
 - ``VideoClip/at(time:)-(TimeInterval)``
 - ``BlendMode``
+- ``Split``
+- ``Grid``
 - ``MultiInputCompositor``
 - ``Video/compositor(_:)-(MultiInputCompositor)``
 - ``Video/compositor(_:)-(([CIImage],CompositorContext)->CIImage)``
@@ -100,6 +102,8 @@ let url = try await Video {
 - ``Size``
 - ``Anchor``
 - ``Transform``
+- ``Region``
+- ``VideoClip/placed(in:)``
 - ``LayerID``
 
 ### Overlays

@@ -58,6 +58,10 @@ public struct ImageClip: Clip, Sendable {
     /// Set via ``blendMode(_:)``. Added in 1.6.
     public internal(set) var blendMode: BlendMode?
 
+    /// The part of the frame the image is placed in, or `nil` for the whole frame.
+    /// Set via ``placed(in:)``. Added in 1.6.
+    public internal(set) var region: Region?
+
     public var duration: CMTime { _duration }
 
     /// Image clip with a `CMTime` duration for frame-accurate precision.
@@ -74,6 +78,7 @@ public struct ImageClip: Clip, Sendable {
         self.opacityAnimation = nil
         self.effects = []
         self.blendMode = nil
+        self.region = nil
     }
 
     /// Image clip with a `TimeInterval` duration. Convenience overload.
@@ -162,5 +167,11 @@ public struct ImageClip: Clip, Sendable {
     /// them. See ``BlendMode`` and ``VideoClip/blendMode(_:)``. Added in 1.6.
     public func blendMode(_ mode: BlendMode?) -> ImageClip {
         with { $0.blendMode = mode }
+    }
+
+    /// Places the image in `region`, a part of the frame, instead of the whole of it.
+    /// See ``Region`` and ``VideoClip/placed(in:)``. Added in 1.6.
+    public func placed(in region: Region?) -> ImageClip {
+        with { $0.region = region }
     }
 }
