@@ -70,6 +70,11 @@ public struct Track: Clip, Sendable {
     /// ``placed(in:)``. Added in 1.6.
     public internal(set) var region: Region?
 
+    /// What's drawn around the Track's clips when they're fitted into their frame, or
+    /// `nil` to fill it. A clip inside with its own ``Clip/fitBackground`` keeps it.
+    /// Set via ``fit(background:)``. Added in 1.6.
+    public internal(set) var fitBackground: FitBackground?
+
     /// Build a track that starts at composition time `.zero` (composition's t=0).
     public init(name: String? = nil, @VideoBuilder _ content: () -> [any Clip]) {
         self.clips = content()
@@ -79,6 +84,7 @@ public struct Track: Clip, Sendable {
         self.effects = []
         self.blendMode = nil
         self.region = nil
+        self.fitBackground = nil
     }
 
     /// Build a track anchored at a `CMTime` start position.
@@ -90,6 +96,7 @@ public struct Track: Clip, Sendable {
         self.effects = []
         self.blendMode = nil
         self.region = nil
+        self.fitBackground = nil
     }
 
     /// Build a track anchored at a `TimeInterval` start position. Convenience overload.
@@ -161,6 +168,12 @@ public struct Track: Clip, Sendable {
     /// at its edges. See ``Region``. Added in 1.6.
     public func placed(in region: Region?) -> Track {
         with { $0.region = region }
+    }
+
+    /// Fits each clip inside that doesn't say otherwise into its frame instead of
+    /// filling it, with `background` in the bars. See ``FitBackground``. Added in 1.6.
+    public func fit(background: FitBackground = .clear) -> Track {
+        with { $0.fitBackground = background }
     }
 
     /// How long the track plays, in track-relative time: its clips one after

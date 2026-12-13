@@ -32,6 +32,12 @@ struct SourceOrientation: Equatable, Sendable {
         guard let fill = OrientationSchedule.aspectFill(displaySize, into: renderSize) else { return nil }
         return transform.concatenating(fill)
     }
+
+    /// Like ``fill(_:)``, but scaled to fit inside the frame, so all of it shows.
+    func fit(_ renderSize: CGSize) -> CGAffineTransform? {
+        guard let fit = OrientationSchedule.aspectFit(displaySize, into: renderSize) else { return nil }
+        return transform.concatenating(fit)
+    }
 }
 
 /// Which source orientation is on screen on each composition video track, over time.
@@ -136,8 +142,19 @@ struct OrientationSchedule: Sendable {
 
     /// Scale `size` to fill `renderSize` and center it. `nil` for a degenerate size.
     static func aspectFill(_ size: CGSize, into renderSize: CGSize) -> CGAffineTransform? {
+        scaled(size, by: max, into: renderSize)
+    }
+
+    /// Scale `size` to fit inside `renderSize` and center it. `nil` for a degenerate size.
+    static func aspectFit(_ size: CGSize, into renderSize: CGSize) -> CGAffineTransform? {
+        scaled(size, by: min, into: renderSize)
+    }
+
+    private static func scaled(
+        _ size: CGSize, by pick: (CGFloat, CGFloat) -> CGFloat, into renderSize: CGSize
+    ) -> CGAffineTransform? {
         guard size.width > 0, size.height > 0 else { return nil }
-        let scale = max(renderSize.width / size.width, renderSize.height / size.height)
+        let scale = pick(renderSize.width / size.width, renderSize.height / size.height)
         let tx = (renderSize.width - size.width * scale) / 2
         let ty = (renderSize.height - size.height * scale) / 2
         return CGAffineTransform(scaleX: scale, y: scale)

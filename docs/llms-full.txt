@@ -374,7 +374,7 @@ cannot drift out of date here either.
 **Composition**
 - Result-builder DSL over `Video`, `Track`, `VideoClip`, `ImageClip` and `TitleSequence`, `async`/`await` throughout, no third-party dependencies.
 - Multi-track timelines with named lanes and per-track opacity; time-anchored audio tracks.
-- `Split` and `Grid` for clips side by side or in a grid, `placed(in:)` for any part of the frame, shape masks, and blend modes from screen to luminosity.
+- `Split` and `Grid` for clips side by side or in a grid, `placed(in:)` for any part of the frame, `fit(background: .blur())` for a portrait clip in a landscape frame, shape masks, and blend modes from screen to luminosity.
 - `KadrVideoCompositor` for custom per-frame compositing, and `makePlayerItem()` so a composition previews before it exports.
 
 **Transform and animation**
@@ -912,6 +912,21 @@ For a vertical video, use `.reelsAndShorts`, which is 1080×1920. To choose
 which part of the frame to keep, use ``Video/crop(at:size:anchor:)``.
 
 ## Export
+
+### How do I show a portrait video in a landscape one without cropping it?
+
+Fit it with ``VideoClip/fit(background:)``. The whole picture shows, and the bars
+at its sides are filled with the clip itself, scaled up and blurred:
+
+```swift
+let video = Video {
+    VideoClip(url: clipURL).fit(background: .blur())
+}
+.preset(.cinema)
+```
+
+`.color(_:)` fills the bars with a colour instead, and `.clear` leaves them empty
+for the layers below. A fitted clip in a ``Region`` fits the region.
 
 ### How do I keep the file under a size limit?
 
@@ -1710,7 +1725,12 @@ let video = Video {
 ```
 
 The gap left by `.spacing(_:)` is a fraction of the frame's shorter side, so it's
-as wide across as it is down; what's below shows through it. A clip's effects,
+as wide across as it is down; what's below shows through it.
+
+A clip fills its frame or region by default, cropping what doesn't fit.
+``VideoClip/fit(background:)`` fits it instead, so all of it shows, and draws a
+``FitBackground`` in the bars: a colour, or the clip itself blurred. On a `Track`
+it applies to each clip inside. A clip's effects,
 such as a ``MaskShape``, see the region as their frame. kadr's compositor does the
 cutting, so a video with a region is drawn by it.
 

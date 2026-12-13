@@ -62,6 +62,10 @@ public struct ImageClip: Clip, Sendable {
     /// Set via ``placed(in:)``. Added in 1.6.
     public internal(set) var region: Region?
 
+    /// What's drawn around the image when it's fitted into its frame, or `nil` to fill
+    /// the frame. Set via ``fit(background:)``. Added in 1.6.
+    public internal(set) var fitBackground: FitBackground?
+
     public var duration: CMTime { _duration }
 
     /// Image clip with a `CMTime` duration for frame-accurate precision.
@@ -79,6 +83,7 @@ public struct ImageClip: Clip, Sendable {
         self.effects = []
         self.blendMode = nil
         self.region = nil
+        self.fitBackground = nil
     }
 
     /// Image clip with a `TimeInterval` duration. Convenience overload.
@@ -173,5 +178,18 @@ public struct ImageClip: Clip, Sendable {
     /// See ``Region`` and ``VideoClip/placed(in:)``. Added in 1.6.
     public func placed(in region: Region?) -> ImageClip {
         with { $0.region = region }
+    }
+
+    /// Fits the image into its frame instead of filling it, with `background` in the
+    /// bars. See ``FitBackground`` and ``VideoClip/fit(background:)``. Unlike
+    /// ``background(_:)``, it works in a ``Region`` and can blur. Added in 1.6.
+    public func fit(background: FitBackground = .clear) -> ImageClip {
+        with { $0.fitBackground = background }
+    }
+
+    /// Fills the image's frame, cropping what doesn't fit: the default, undoing
+    /// ``fit(background:)``. Added in 1.6.
+    public func fill() -> ImageClip {
+        with { $0.fitBackground = nil }
     }
 }

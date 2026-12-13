@@ -88,7 +88,12 @@ let video = Video {
 ```
 
 The gap left by `.spacing(_:)` is a fraction of the frame's shorter side, so it's
-as wide across as it is down; what's below shows through it. A clip's effects,
+as wide across as it is down; what's below shows through it.
+
+A clip fills its frame or region by default, cropping what doesn't fit.
+``VideoClip/fit(background:)`` fits it instead, so all of it shows, and draws a
+``FitBackground`` in the bars: a colour, or the clip itself blurred. On a `Track`
+it applies to each clip inside. A clip's effects,
 such as a ``MaskShape``, see the region as their frame. kadr's compositor does the
 cutting, so a video with a region is drawn by it.
 

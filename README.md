@@ -308,7 +308,7 @@ cannot drift out of date here either.
 **Composition**
 - Result-builder DSL over `Video`, `Track`, `VideoClip`, `ImageClip` and `TitleSequence`, `async`/`await` throughout, no third-party dependencies.
 - Multi-track timelines with named lanes and per-track opacity; time-anchored audio tracks.
-- `Split` and `Grid` for clips side by side or in a grid, `placed(in:)` for any part of the frame, shape masks, and blend modes from screen to luminosity.
+- `Split` and `Grid` for clips side by side or in a grid, `placed(in:)` for any part of the frame, `fit(background: .blur())` for a portrait clip in a landscape frame, shape masks, and blend modes from screen to luminosity.
 - `KadrVideoCompositor` for custom per-frame compositing, and `makePlayerItem()` so a composition previews before it exports.
 
 **Transform and animation**
