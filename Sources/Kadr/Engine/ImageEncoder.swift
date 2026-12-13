@@ -20,13 +20,16 @@ internal enum ImageEncoder {
         background: PlatformColor? = nil,
         duration: CMTime,
         preset: Preset,
+        size: CGSize? = nil,
         audioURL: URL?,
         to outputURL: URL
     ) async throws -> URL {
-        let resolution = preset.resolution
+        // The preset's frame, unless the clip is laid out in a frame of its own.
+        let resolution = size ?? preset.resolution
         let frameRate = preset.frameRate
-        let width = Int(resolution.width)
-        let height = Int(resolution.height)
+        // Even, as H.264 wants.
+        let width = max(Int((resolution.width / 2).rounded()) * 2, 2)
+        let height = max(Int((resolution.height / 2).rounded()) * 2, 2)
 
         // If audio is needed, encode silent video to temp then merge
         let videoURL: URL

@@ -104,6 +104,8 @@ let url = try await Video {
 - ``Transform``
 - ``Region``
 - ``VideoClip/placed(in:)``
+- ``FitBackground``
+- ``VideoClip/fit(background:)``
 - ``LayerID``
 
 ### Overlays

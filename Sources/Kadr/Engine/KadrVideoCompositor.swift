@@ -143,8 +143,8 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
                 image = geometry.place(image, at: request.compositionTime, renderSize: renderContext.size)
             }
             // A clip placed in a region is cut off at its edges.
-            if let instruction, let region = instruction.region(for: trackID, at: request.compositionTime) {
-                image = region.clip(image, frameHeight: renderContext.size.height, offset: instruction.cropOffset)
+            if let instruction, let layout = instruction.layout(for: trackID, at: request.compositionTime) {
+                image = layout.draw(image, frameHeight: renderContext.size.height, offset: instruction.cropOffset)
             }
             // A Track's effects, on its clips placed on the video's frame.
             if let effects = instruction?.trackEffects[trackID] {
@@ -226,8 +226,8 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
             if let geometry = geometry(for: trackID, in: instruction) {
                 image = geometry.place(image, at: time, renderSize: group.canvasSize)
             }
-            if let region = instruction.region(for: trackID, at: time) {
-                image = region.clip(image, frameHeight: group.canvasSize.height)
+            if let layout = instruction.layout(for: trackID, at: time) {
+                image = layout.draw(image, frameHeight: group.canvasSize.height)
             }
             placed[trackID] = image
         }
@@ -286,15 +286,16 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
         blendModes[trackID]?.first { $0.range.containsTime(time) }?.mode
     }
 
-    /// The regions the clips on each track are placed in, by the composition time
-    /// they play, on the canvas. A track without an entry fills the frame. Added in 1.6.
-    var regions: [CMPersistentTrackID: [RegionSpan]] = [:]
+    /// How the clips on each track are laid out, by the composition time they play:
+    /// the region they're in on the canvas, and whether they're fitted. A track
+    /// without an entry fills the frame. Added in 1.6.
+    var layouts: [CMPersistentTrackID: [LayoutSpan]] = [:]
     /// Where the video's crop starts on the canvas, from the top left: what a region
     /// moves by on a track drawn straight onto the cropped frame.
     var cropOffset: CGPoint = .zero
 
-    func region(for trackID: CMPersistentTrackID, at time: CMTime) -> RegionSpan? {
-        regions[trackID]?.first { $0.range.containsTime(time) }
+    func layout(for trackID: CMPersistentTrackID, at time: CMTime) -> LayoutSpan? {
+        layouts[trackID]?.first { $0.range.containsTime(time) }
     }
 
     /// The custom transition this instruction draws, if it's one. Added in 1.5.
@@ -341,20 +342,22 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
     }
 }
 
-/// The part of the frame a clip is placed in, over the composition time it plays.
-struct RegionSpan: Sendable {
+/// Where a clip is laid out, over the composition time it plays: the part of the
+/// frame it's placed in, and whether it fills it or is fitted into it.
+struct LayoutSpan: Sendable {
     let range: CMTimeRange
     /// In pixels of the canvas, the preset's frame before the video's crop, from the
-    /// top left.
+    /// top left. The whole canvas for a clip that's only fitted.
     let rect: CGRect
+    /// What's drawn around the clip when it's fitted, or `nil` when it fills `rect`.
+    var fit: FitBackground?
 
-    /// `image`, drawn on a frame `frameHeight` tall whose top left is at `offset` on
-    /// the canvas, cut to the region.
-    func clip(_ image: CIImage, frameHeight: CGFloat, offset: CGPoint = .zero) -> CIImage {
+    /// `image`, placed on a frame `frameHeight` tall whose top left is at `offset` on
+    /// the canvas, cut to the region, over its fitted background if it has one.
+    func draw(_ image: CIImage, frameHeight: CGFloat, offset: CGPoint = .zero) -> CIImage {
         let local = rect.offsetBy(dx: -offset.x, dy: -offset.y)
-        return image.cropped(to: CGRect(
-            x: local.minX, y: frameHeight - local.maxY, width: local.width, height: local.height
-        ))
+        let frame = CGRect(x: local.minX, y: frameHeight - local.maxY, width: local.width, height: local.height)
+        return fit?.draw(image, in: frame) ?? image.cropped(to: frame)
     }
 }
 

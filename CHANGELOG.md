@@ -47,6 +47,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   (`.vertical` stacks them) and `Grid(columns: 2) { … }` in rows, each in its own
   region, with `.spacing(_:)` between them and `.sizes(_:)` for a split's shares.
   Like `Slideshow`, they're spliced into the builder: a `Track` per pane.
+- **Fitting**: `.fit(background:)` on `VideoClip`, `ImageClip` and `Track` fits a
+  clip into its frame or region instead of filling it, so all of it shows, with a
+  `FitBackground` in the bars: `.clear`, `.color(_:)`, or `.blur(radius:)`, the
+  clip itself scaled up and blurred. `.fill()` undoes it; `Clip.fitBackground`
+  reads it. An effect on a fitted clip sees the picture as its frame.
 
 ### Changed
 
@@ -55,6 +60,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - `Track`'s properties are now `public internal(set) var` too.
 - An effect or compositor on a clip placed in a region gets the region's size as
   its context's `renderSize`.
+- An `ImageClip` placed in a region or fitted is encoded at its own shape, sized
+  for the region, rather than cropped to the video's frame first, so it behaves
+  like a video of that shape. Other image clips are encoded as before.
 
 ### Fixed
 
