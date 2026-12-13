@@ -50,7 +50,7 @@ internal enum CompositionBuilder {
         hasRenderableOverlays: Bool = false
     ) -> Route {
         let compositorWork = multiInputCompositor != nil || !videoEffects.isEmpty || hasRenderableOverlays
-            || hasDirectLayerWork(clips) || hasBlendModes(clips)
+            || hasDirectLayerWork(clips) || hasBlendModes(clips) || hasRegions(clips)
         if usesMultiTrackPath(clips) { return .multiTrack(inCompositor: compositorWork || hasTransitionGroups(clips)) }
         if clips.contains(where: { $0 is any TransitionClip }) {
             // A custom transition is drawn by the compositor.
@@ -93,6 +93,17 @@ internal enum CompositionBuilder {
             if BlendSpan.blends(clip.blendMode) { return true }
             guard let track = clip as? Track, !track.clips.contains(where: { $0 is Track }) else { return false }
             return track.clips.contains { BlendSpan.blends($0.blendMode) }
+        }
+    }
+
+    /// Whether a clip or Track this build draws is placed in a ``Region``, which the
+    /// compositor cuts it to. A Track that holds Tracks is built separately, so only
+    /// its own region counts here.
+    static func hasRegions(_ clips: [any Clip]) -> Bool {
+        clips.contains { clip in
+            if clip.region != nil { return true }
+            guard let track = clip as? Track, !track.clips.contains(where: { $0 is Track }) else { return false }
+            return track.clips.contains { $0.region != nil }
         }
     }
 
@@ -177,11 +188,8 @@ internal enum CompositionBuilder {
             case let renderable as any RenderableClip:
                 result.append(try await PreparedRenderable(renderable, setup: setup))
             case let track as Track:
-                result.append(Track(
-                    clips: try await preparingRenderables(in: track.clips, setup: setup),
-                    startTime: track.startTime, name: track.name,
-                    opacityFactor: track.opacityFactor, effects: track.effects, blendMode: track.blendMode
-                ))
+                let clips = try await preparingRenderables(in: track.clips, setup: setup)
+                result.append(track.with { $0.clips = clips })
             case is VideoClip, is ImageClip, is TitleSequence, is PreparedRenderable, is any TransitionClip:
                 result.append(clip)
             default:
@@ -276,11 +284,13 @@ internal enum CompositionBuilder {
         // Filters and compositors of the clips inserted below, run by the compositor
         // instead of being pre-rendered, keyed by the composition track they're on.
         var layerWork: [CMPersistentTrackID: [LayerWork]] = [:]
-        func recordWork(_ clip: any Clip, on track: AVMutableCompositionTrack, from start: CMTime, to end: CMTime) {
+        func recordWork(
+            _ clip: any Clip, on track: AVMutableCompositionTrack, from start: CMTime, to end: CMTime, region: Region? = nil
+        ) {
             guard runsInCompositor, LayerWork.isNeeded(for: clip) else { return }
-            layerWork[track.trackID, default: []].append(
-                LayerWork(range: CMTimeRange(start: start, end: end), clip: clip)
-            )
+            var work = LayerWork(range: CMTimeRange(start: start, end: end), clip: clip)
+            work.layoutSize = region?.rect(in: preset.resolution).size
+            layerWork[track.trackID, default: []].append(work)
         }
         // Blend modes of the pieces inserted below, by the composition track they're
         // drawn under.
@@ -289,6 +299,15 @@ internal enum CompositionBuilder {
             guard runsInCompositor, BlendSpan.blends(mode), let mode else { return }
             blendModes[track.trackID, default: []].append(
                 BlendSpan(range: CMTimeRange(start: start, end: end), mode: mode)
+            )
+        }
+        // Regions the pieces inserted below are placed in, by the composition track
+        // they're on, in pixels of the canvas.
+        var regions: [CMPersistentTrackID: [RegionSpan]] = [:]
+        func recordRegion(_ region: Region?, on track: AVMutableCompositionTrack, from start: CMTime, to end: CMTime) {
+            guard let region else { return }
+            regions[track.trackID, default: []].append(
+                RegionSpan(range: CMTimeRange(start: start, end: end), rect: region.rect(in: preset.resolution))
             )
         }
         let compositionAudioTrack = composition.addMutableTrack(
@@ -319,14 +338,16 @@ internal enum CompositionBuilder {
         func addGroup(_ clips: [any Clip], from start: CMTime, track: Track? = nil) async throws {
             let laidOut = try await layOutGroup(
                 clips, from: start, in: composition, preset: preset, cropOffset: cropOffset, work: &groupWork,
-                trackBlendMode: track?.blendMode
+                trackBlendMode: track?.blendMode, trackRegion: track?.region
             )
+            regions.merge(laidOut.regions) { $0 + $1 }
             // The compositor draws the group as one layer, under its first track.
             for span in laidOut.blendModes {
                 recordBlend(span.mode, on: laidOut.videoTracks[0], from: span.range.start, to: span.range.end)
             }
             var group = laidOut.group
             if let track {
+                group.region = track.region?.rect(in: preset.resolution)
                 group.opacity = track.opacityFactor
                 if !track.effects.isEmpty {
                     group.effects = GroupEffects(range: group.range, effects: track.effects, target: .track(track.clipID))
@@ -365,8 +386,9 @@ internal enum CompositionBuilder {
                     preset: preset,
                     volumes: &clipVolumes
                 )
-                recordWork(clip, on: mainTrack, from: beforeIP, to: insertion)
+                recordWork(clip, on: mainTrack, from: beforeIP, to: insertion, region: clip.region)
                 recordBlend(clip.blendMode, on: mainTrack, from: beforeIP, to: insertion)
+                recordRegion(clip.region, on: mainTrack, from: beforeIP, to: insertion)
                 if contributesAudio {
                     clipAudioRanges.append(CMTimeRange(start: beforeIP, duration: CMTimeSubtract(insertion, beforeIP)))
                 }
@@ -434,6 +456,7 @@ internal enum CompositionBuilder {
                     )
                     clipAudioRanges.append(CMTimeRange(start: beforeIP, duration: CMTimeSubtract(insertion, beforeIP)))
                     recordBlend(track.blendMode, on: parallelTrack, from: beforeIP, to: insertion)
+                    recordRegion(track.region, on: parallelTrack, from: beforeIP, to: insertion)
                     // v0.10 — apply track opacity to the entire pre-rendered piece.
                     if track.opacityFactor != 1.0 {
                         parallelAnimations.append(ClipAnimationInfo(
@@ -458,8 +481,10 @@ internal enum CompositionBuilder {
                             preset: preset,
                             volumes: &clipVolumes
                         )
-                        recordWork(innerClip, on: parallelTrack, from: beforeIP, to: insertion)
+                        let region = innerClip.region ?? track.region
+                        recordWork(innerClip, on: parallelTrack, from: beforeIP, to: insertion, region: region)
                         recordBlend(innerClip.blendMode ?? track.blendMode, on: parallelTrack, from: beforeIP, to: insertion)
+                        recordRegion(region, on: parallelTrack, from: beforeIP, to: insertion)
                         if contributesAudio {
                             clipAudioRanges.append(CMTimeRange(start: beforeIP, duration: CMTimeSubtract(insertion, beforeIP)))
                         }
@@ -467,7 +492,7 @@ internal enum CompositionBuilder {
                         // so makeLayerInstruction can multiply at emit time. Records
                         // emit even for clips without their own transform/opacity when
                         // the track factor isn't 1.0, so the fade applies uniformly.
-                        if innerClip.hasAnimationOrLayout || track.opacityFactor != 1.0 {
+                        if innerClip.hasAnimationOrLayout || track.opacityFactor != 1.0 || region != nil {
                             parallelAnimations.append(ClipAnimationInfo(
                                 clipStart: beforeIP,
                                 clipDuration: CMTimeSubtract(insertion, beforeIP),
@@ -496,8 +521,9 @@ internal enum CompositionBuilder {
                     preset: preset,
                     volumes: &clipVolumes
                 )
-                recordWork(clip, on: parallelTrack, from: beforeIP, to: insertion)
+                recordWork(clip, on: parallelTrack, from: beforeIP, to: insertion, region: clip.region)
                 recordBlend(clip.blendMode, on: parallelTrack, from: beforeIP, to: insertion)
+                recordRegion(clip.region, on: parallelTrack, from: beforeIP, to: insertion)
                 if contributesAudio {
                     clipAudioRanges.append(CMTimeRange(start: beforeIP, duration: CMTimeSubtract(insertion, beforeIP)))
                 }
@@ -577,6 +603,8 @@ internal enum CompositionBuilder {
             kadrInstruction.multiInputCompositor = multiInputCompositor
             kadrInstruction.compositorWindow = compositorWindow
             kadrInstruction.blendModes = blendModes
+            kadrInstruction.regions = regions
+            kadrInstruction.cropOffset = cropOffset
             // Custom compositor needs to know which track IDs to pull source frames from,
             // in declaration order (the MultiInputCompositor contract: later = on top).
             kadrInstruction.setRequiredSourceTrackIDs(videoTracks.map { $0.trackID })
@@ -596,7 +624,8 @@ internal enum CompositionBuilder {
             // A group's tracks are placed on the canvas, and the group crops and hides itself.
             if groupTrackIDs.contains(videoTracks[index].trackID) {
                 return makeLayerInstruction(
-                    for: videoTracks[index], preset: preset, orientations: orientations, clipAnimations: infos
+                    for: videoTracks[index], preset: preset, orientations: orientations, clipAnimations: infos,
+                    regions: regions[videoTracks[index].trackID] ?? []
                 )
             }
             let contentEnd = contentRanges[index].end
@@ -606,7 +635,8 @@ internal enum CompositionBuilder {
                 orientations: orientations,
                 cropTransform: cropTransform,
                 clipAnimations: infos,
-                hiddenFrom: CMTimeCompare(contentEnd, totalDuration) < 0 ? contentEnd : nil
+                hiddenFrom: CMTimeCompare(contentEnd, totalDuration) < 0 ? contentEnd : nil,
+                regions: regions[videoTracks[index].trackID] ?? []
             )
         }
         videoComposition.instructions = [instruction]
@@ -643,6 +673,8 @@ internal enum CompositionBuilder {
         let clipAudioRanges: [CMTimeRange]
         /// The clips' blend modes, for the layer the group is drawn as.
         let blendModes: [BlendSpan]
+        /// The regions the clips are placed in, by the track each is on.
+        let regions: [CMPersistentTrackID: [RegionSpan]]
     }
 
     /// Lays `clips`, a run with transitions, out from `start` on two alternating tracks
@@ -656,7 +688,8 @@ internal enum CompositionBuilder {
         preset: Preset,
         cropOffset: CGPoint,
         work: inout [CMPersistentTrackID: [LayerWork]],
-        trackBlendMode: BlendMode? = nil
+        trackBlendMode: BlendMode? = nil,
+        trackRegion: Region? = nil
     ) async throws -> LaidOutGroup {
         let plan = try planTransitions(clips: clips)
         guard
@@ -675,6 +708,7 @@ internal enum CompositionBuilder {
         var pieces: [TransitionGroup.Piece] = []
         var groupWork: [CMPersistentTrackID: [LayerWork]] = [:]
         var blendModes: [BlendSpan] = []
+        var regions: [CMPersistentTrackID: [RegionSpan]] = [:]
         let layout = try await placeAlternating(
             plan, videoTracks: videoTracks, audioTracks: audioTracks, from: start, preset: preset
         ) { clip, track, range in
@@ -682,10 +716,16 @@ internal enum CompositionBuilder {
             if let mode = clip.blendMode ?? trackBlendMode, BlendSpan.blends(mode) {
                 blendModes.append(BlendSpan(range: range, mode: mode))
             }
-            if LayerWork.isNeeded(for: clip) {
-                groupWork[track.trackID, default: []].append(LayerWork(range: range, clip: clip))
+            let region = clip.region ?? trackRegion
+            if let region {
+                regions[track.trackID, default: []].append(RegionSpan(range: range, rect: region.rect(in: preset.resolution)))
             }
-            if clip.hasAnimationOrLayout {
+            if LayerWork.isNeeded(for: clip) {
+                var work = LayerWork(range: range, clip: clip)
+                work.layoutSize = region?.rect(in: preset.resolution).size
+                groupWork[track.trackID, default: []].append(work)
+            }
+            if clip.hasAnimationOrLayout || region != nil {
                 animations[track === videoA ? 0 : 1].append(ClipAnimationInfo(
                     clipStart: range.start,
                     clipDuration: range.duration,
@@ -710,7 +750,9 @@ internal enum CompositionBuilder {
                 case .dissolve, nil: kind = .dissolve
                 case .fade: kind = .fade
                 case .slide(let direction, _):
-                    kind = .slide(offset: slideOffset(direction: direction, renderSize: preset.resolution))
+                    // Across the region the Track is placed in, if it's in one.
+                    let size = trackRegion?.rect(in: preset.resolution).size ?? preset.resolution
+                    kind = .slide(offset: slideOffset(direction: direction, renderSize: size))
                 }
             }
             joins.append(TransitionGroup.Join(
@@ -735,7 +777,8 @@ internal enum CompositionBuilder {
                 placements: layout.placements, audioTracks: audioTracks, clipVolumes: layout.clipVolumes
             ),
             clipAudioRanges: layout.clipAudioRanges,
-            blendModes: blendModes
+            blendModes: blendModes,
+            regions: regions
         )
     }
 
@@ -1436,7 +1479,7 @@ internal enum CompositionBuilder {
 
                     let offset = slideOffset(direction: direction, renderSize: preset.resolution)
 
-                    let outBase = baseTransform(for: track, at: placement.timeRange.start, preset: preset, orientations: orientations) ?? .identity
+                    let outBase = baseTransform(for: track, at: placement.timeRange.start, in: preset.resolution, orientations: orientations) ?? .identity
                     let outEnd = outBase.concatenating(CGAffineTransform(translationX: offset.x, y: offset.y))
                     let outLayer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
                     outLayer.setTransformRamp(
@@ -1445,7 +1488,7 @@ internal enum CompositionBuilder {
                         timeRange: xRange
                     )
 
-                    let inBase = baseTransform(for: incomingTrack, at: next.timeRange.start, preset: preset, orientations: orientations) ?? .identity
+                    let inBase = baseTransform(for: incomingTrack, at: next.timeRange.start, in: preset.resolution, orientations: orientations) ?? .identity
                     let inStart = inBase.concatenating(CGAffineTransform(translationX: -offset.x, y: -offset.y))
                     let inLayer = AVMutableVideoCompositionLayerInstruction(assetTrack: incomingTrack)
                     inLayer.setTransformRamp(
@@ -1471,40 +1514,60 @@ internal enum CompositionBuilder {
         orientations: OrientationSchedule,
         cropTransform: CGAffineTransform = .identity,
         clipAnimations: [ClipAnimationInfo] = [],
-        hiddenFrom: CMTime? = nil
+        hiddenFrom: CMTime? = nil,
+        regions: [RegionSpan] = []
     ) -> AVMutableVideoCompositionLayerInstruction {
         let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
         var transforms = LayerTransformTimeline()
+
+        // The frame a piece fills: the whole canvas, or its clip's region. A piece in a
+        // region fills the region's size and then moves to where it sits.
+        func frame(at time: CMTime) -> CGRect {
+            regions.first { $0.range.containsTime(time) }?.rect ?? CGRect(origin: .zero, size: preset.resolution)
+        }
+        func placement(at time: CMTime) -> CGAffineTransform {
+            let origin = frame(at: time).origin
+            return CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(cropTransform)
+        }
 
         // Base layout of each piece of media: upright, scaled to fill, centered, then
         // cropped. Pieces on one track can come from sources with different orientations,
         // so the base is set again where each one starts — except inside a clip that
         // carries its own transform, whose keyframes already include the base.
         let entries = orientations.entries(for: track.trackID)
-        if entries.isEmpty {
-            if let base = baseTransform(for: track, at: .zero, preset: preset, orientations: orientations) {
+        if entries.isEmpty && regions.isEmpty {
+            if let base = baseTransform(for: track, at: .zero, in: preset.resolution, orientations: orientations) {
                 transforms.set(base.concatenating(cropTransform), at: .zero)
             } else if cropTransform != .identity {
                 transforms.set(cropTransform, at: .zero)
             }
         } else {
-            for (index, entry) in entries.enumerated() {
-                let time = index == 0 ? CMTime.zero : entry.range.start
+            // Where a piece starts, and where a region starts or ends.
+            var times = entries.enumerated().map { index, entry in index == 0 ? CMTime.zero : entry.range.start }
+            times += regions.flatMap { [$0.range.start, $0.range.end] }
+            if times.isEmpty || times.allSatisfy({ CMTimeCompare($0, .zero) > 0 }) { times.append(.zero) }
+            let ordered = times.sorted { CMTimeCompare($0, $1) < 0 }
+            var previous: CMTime?
+            for time in ordered {
+                if let previous, CMTimeCompare(previous, time) == 0 { continue }
+                previous = time
                 let insideAnimatedClip = clipAnimations.contains { info in
                     CMTimeCompare(info.clipStart, time) < 0
                         && CMTimeCompare(time, CMTimeAdd(info.clipStart, info.clipDuration)) < 0
                 }
                 if insideAnimatedClip { continue }
-                let base = entry.orientation.fill(preset.resolution) ?? .identity
-                transforms.set(base.concatenating(cropTransform), at: time)
+                let size = frame(at: time).size
+                let base = baseTransform(for: track, at: time, in: size, orientations: orientations) ?? .identity
+                transforms.set(base.concatenating(placement(at: time)), at: time)
             }
         }
 
         if !clipAnimations.isEmpty {
             applyClipAnimations(
                 clipAnimations, to: layer, transforms: &transforms,
-                base: { time in baseTransform(for: track, at: time, preset: preset, orientations: orientations) },
-                preset: preset, cropTransform: cropTransform, hiddenFrom: hiddenFrom
+                base: { time in baseTransform(for: track, at: time, in: frame(at: time).size, orientations: orientations) },
+                frame: frame, placement: placement,
+                preset: preset, hiddenFrom: hiddenFrom
             )
         }
         transforms.apply(to: layer)
@@ -1525,8 +1588,9 @@ internal enum CompositionBuilder {
         to layer: AVMutableVideoCompositionLayerInstruction,
         transforms: inout LayerTransformTimeline,
         base: (CMTime) -> CGAffineTransform?,
+        frame: (CMTime) -> CGRect,
+        placement: (CMTime) -> CGAffineTransform,
         preset: Preset,
-        cropTransform: CGAffineTransform,
         hiddenFrom: CMTime?
     ) {
         func beforeHide(_ t: CMTime) -> Bool {
@@ -1545,14 +1609,15 @@ internal enum CompositionBuilder {
         //
         // Anchor at .zero with base+crop only (no user transform) so any chain segment
         // before the first transform/animation-bearing clip renders normally.
-        let renderSize = preset.resolution
-
         // Sample interval: one frame at the preset's frame rate.
         let frameRate = max(1, preset.frameRate)
         let frameDuration = CMTime(value: 1, timescale: CMTimeScale(frameRate))
 
         for info in clipAnimations {
-            // The clip's own source orientation, fixed for its whole window.
+            // The clip's own source orientation and region, fixed for its whole window.
+            // Its transform works in the frame it fills, the region if it has one.
+            let renderSize = frame(info.clipStart).size
+            let cropTransform = placement(info.clipStart)
             let baseOrIdentity = base(info.clipStart) ?? .identity
             let baseCombined = baseOrIdentity.concatenating(cropTransform)
 
@@ -1668,13 +1733,13 @@ internal enum CompositionBuilder {
     private static func baseTransform(
         for track: AVMutableCompositionTrack,
         at time: CMTime,
-        preset: Preset,
+        in size: CGSize,
         orientations: OrientationSchedule
     ) -> CGAffineTransform? {
         if let orientation = orientations.orientation(for: track.trackID, at: time) {
-            return orientation.fill(preset.resolution)
+            return orientation.fill(size)
         }
-        return OrientationSchedule.aspectFill(track.naturalSize, into: preset.resolution)
+        return OrientationSchedule.aspectFill(track.naturalSize, into: size)
     }
 
     /// Translation offset (in render space) for the outgoing clip during a slide.
