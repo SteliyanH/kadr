@@ -165,7 +165,10 @@ struct FitBackgroundTests {
 
         // The picture spans x 109...211 and the full height.
         #expect(isGreen(try await rgb(of: url, at: 0.5, 0.5, 0.5)))
-        #expect(isGreen(try await rgb(of: url, at: 0.5, 0.5, 0.04)), "the ellipse's top")
+        // 18 px down, the ellipse is about 60 px wide. Fitted to the frame's shape
+        // instead, it would only span y 65...115.
+        let top = try await rgb(of: url, at: 0.5, 0.5, 0.1)
+        #expect(isGreen(top), "near the ellipse's top: \(top)")
         #expect(isRed(try await rgb(of: url, at: 0.5, 0.36, 0.04)), "the picture's top-left corner")
     }
 
