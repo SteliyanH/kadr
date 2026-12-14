@@ -170,6 +170,28 @@ let video = Video {
 `fontSize` is in pixels of the exported video, so a size looks the same at
 every preview size.
 
+### How do I put a SwiftUI view or a chart in a video?
+
+Wrap it in a ``ViewClip``. It's drawn once per frame, and the ``ViewContext`` it's
+given says how far through the clip it is, so the view can move:
+
+```swift
+let video = Video {
+    ViewClip(duration: 3) { context in
+        Text("\(Int(context.progress * 100))%")
+            .font(.system(size: 160, weight: .bold).monospacedDigit())
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.black)
+            .foregroundStyle(.white)
+    }
+    VideoClip(url: clipURL)
+}
+```
+
+Drive the view from `context.time` or `context.progress`; SwiftUI's own animations
+don't run between frames. A Swift Charts `Chart` works the same way. To draw a view
+on top of the video instead, use ``ViewOverlay``.
+
 ### How do I add a logo or watermark?
 
 ```swift

@@ -108,6 +108,12 @@ let url = try await Video {
 - ``VideoClip/fit(background:)``
 - ``LayerID``
 
+### SwiftUI Views
+
+- ``ViewClip``
+- ``ViewOverlay``
+- ``ViewContext``
+
 ### Overlays
 
 - ``Overlay``
