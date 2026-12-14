@@ -315,6 +315,12 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
     /// supported way to express this.
     override var passthroughTrackID: CMPersistentTrackID { kCMPersistentTrackID_Invalid }
 
+    /// Frames change even where the source frames don't: a ``RenderableClip`` or a
+    /// SwiftUI view is drawn over a still placeholder, and effects, overlays and
+    /// keyframes move over stills. Without this AVFoundation reuses the first frame it
+    /// composed for as long as the source frames stay the same.
+    override var containsTweening: Bool { true }
+
     /// Override to expose the stored required-track-IDs to AVFoundation. AVFoundation
     /// uses this list to schedule which source frames it must decode and pass into
     /// `AVAsynchronousVideoCompositionRequest`.
