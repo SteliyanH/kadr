@@ -350,6 +350,44 @@ let video = Video {
 kadr picks the bitrate from the video's duration. The result lands close to the
 target, but not exactly on it.
 
+### How do I make a GIF?
+
+```swift
+let gif = try await Video {
+    VideoClip(url: clipURL).trimmed(to: 0...4)
+}
+.preset(.custom(width: 480, height: 270, frameRate: 30, codec: .h264))
+.exportAnimatedImage(to: gifURL, frameRate: 15)
+```
+
+A GIF is the size of the preset, so keep it small. For full colour, pass
+`format: .png` for an animated PNG; `loopCount:` sets how many times it plays.
+
+### How do I export just the sound?
+
+```swift
+let sound = try await Video {
+    VideoClip(url: clipURL)
+}
+.audio(url: soundURL)
+.exportAudio(to: soundURL)
+```
+
+The `.m4a` has everything you'd hear in the video, mixed, and is as long as the
+video.
+
+### How do I save the frames as images?
+
+```swift
+let stills = try await Video {
+    VideoClip(url: clipURL)
+}
+.exportFrames(to: framesFolder, format: .jpeg(quality: 0.8), frameRate: 1)
+```
+
+One JPEG a second, named `frame_00000.jpg`, `frame_00001.jpg` and so on. Leave out
+`frameRate` for every frame.
+
 ### How do I get a thumbnail?
 
 ```swift
