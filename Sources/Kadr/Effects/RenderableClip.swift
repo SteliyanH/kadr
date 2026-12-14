@@ -49,6 +49,9 @@ struct PreparedRenderable: Clip, Sendable {
     let transformAnimation: Animation<Transform>?
     let opacity: Double?
     let opacityAnimation: Animation<Double>?
+    let blendMode: BlendMode?
+    let region: Region?
+    let fitBackground: FitBackground?
 
     init(_ clip: any RenderableClip, setup: EffectSetup) async throws {
         guard CMTimeCompare(clip.duration, .zero) > 0 else {
@@ -71,6 +74,9 @@ struct PreparedRenderable: Clip, Sendable {
         self.transformAnimation = clip.transformAnimation
         self.opacity = clip.opacity
         self.opacityAnimation = clip.opacityAnimation
+        self.blendMode = clip.blendMode
+        self.region = clip.region
+        self.fitBackground = clip.fitBackground
     }
 }
 
