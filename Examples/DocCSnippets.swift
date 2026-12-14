@@ -256,6 +256,35 @@ func doccSnippet_Cookbook_22() async throws {
 
 // Kadr.docc/Cookbook.md:355
 func doccSnippet_Cookbook_23() async throws {
+    let gif = try await Video {
+        VideoClip(url: clipURL).trimmed(to: 0...4)
+    }
+    .preset(.custom(width: 480, height: 270, frameRate: 30, codec: .h264))
+    .exportAnimatedImage(to: gifURL, frameRate: 15)
+    _ = gif
+}
+
+// Kadr.docc/Cookbook.md:368
+func doccSnippet_Cookbook_24() async throws {
+    let sound = try await Video {
+        VideoClip(url: clipURL)
+    }
+    .audio(url: soundURL)
+    .exportAudio(to: soundURL)
+    _ = sound
+}
+
+// Kadr.docc/Cookbook.md:381
+func doccSnippet_Cookbook_25() async throws {
+    let stills = try await Video {
+        VideoClip(url: clipURL)
+    }
+    .exportFrames(to: framesFolder, format: .jpeg(quality: 0.8), frameRate: 1)
+    _ = stills
+}
+
+// Kadr.docc/Cookbook.md:393
+func doccSnippet_Cookbook_26() async throws {
     let cover = try await Video {
         VideoClip(url: clipURL)
     }
@@ -263,8 +292,8 @@ func doccSnippet_Cookbook_23() async throws {
     _ = cover
 }
 
-// Kadr.docc/Cookbook.md:364
-func doccSnippet_Cookbook_24() async throws {
+// Kadr.docc/Cookbook.md:402
+func doccSnippet_Cookbook_27() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }

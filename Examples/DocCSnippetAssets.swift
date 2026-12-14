@@ -23,6 +23,9 @@ let spin = URL(fileURLWithPath: "/tmp/spin.mov")
 let sprint = URL(fileURLWithPath: "/tmp/sprint.mov")
 let wave = URL(fileURLWithPath: "/tmp/wave.mov")
 let lightLeak = URL(fileURLWithPath: "/tmp/light-leak.mov")
+let gifURL = URL(fileURLWithPath: "/tmp/clip.gif")
+let soundURL = URL(fileURLWithPath: "/tmp/sound.m4a")
+let framesFolder = URL(fileURLWithPath: "/tmp/frames", isDirectory: true)
 
 /// `Grain` is defined by the first snippet in VideoEffects.md and used by a later one;
 /// this stands in for it.
