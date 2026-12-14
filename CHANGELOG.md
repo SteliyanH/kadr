@@ -70,6 +70,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   "The video could not be composed" (-11841). AVFoundation rounds each scaled
   segment of the curve, so the clip could end a tick later than kadr placed it;
   its length is now read back from the composition.
+- A `RenderableClip` whose frames change over time exported its first frame
+  throughout. Its placeholder video holds one frame, and AVFoundation reused the
+  frame kadr's compositor drew for as long as the source frames stayed the same.
+  kadr's instruction now says its frames change (`containsTweening`), so the
+  compositor draws every frame.
 - Export now asks for the whole composition. Left to choose, the export session
   sometimes stopped at the last frame read from a file, so under load a freeze
   at the end of a video came out cut short or missing.

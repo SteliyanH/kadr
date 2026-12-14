@@ -143,6 +143,24 @@ struct RenderableClipTests {
         #expect(clip.fitBackground == .clear)
     }
 
+    /// Blue for its first half second, green after.
+    private struct Changing: RenderableClip, ClipFrameSource {
+        var duration: CMTime { CMTime(value: 1, timescale: 1) }
+        func prepare(in setup: EffectSetup) async throws -> any ClipFrameSource { self }
+        func frame(at time: CMTime, context: EffectContext) -> CIImage {
+            CIImage(color: time.seconds < 0.5 ? .blue : .green).cropped(to: CGRect(x: 0, y: 0, width: 128, height: 64))
+        }
+    }
+
+    /// A clip whose frames change over its still placeholder is drawn every frame, not
+    /// once: before 1.6 AVFoundation reused its first frame throughout.
+    @Test func itsFramesChangeOverTime() async throws {
+        let url = try await export(Video { Changing() })
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(try await colour(in: url, at: 0.2) == .blue)
+        #expect(try await colour(in: url, at: 0.8) == .green)
+    }
+
     @Test func itsFramesAreExported() async throws {
         let video = Video { Solid(seconds: 1.5) }
         #expect(abs(video.duration.seconds - 1.5) < 0.01)
