@@ -195,6 +195,11 @@ let url = try await Video {
 - ``Preset``
 - ``ExportQuality``
 - ``Codec``
+- ``Video/exportAudio(to:)``
+- ``Video/exportAnimatedImage(to:format:frameRate:loopCount:)``
+- ``Video/exportFrames(to:format:frameRate:)``
+- ``AnimatedImageFormat``
+- ``ImageFormat``
 
 ### Platform Support
 
