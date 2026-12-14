@@ -53,6 +53,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   clip itself scaled up and blurred. `.fill()` undoes it; `Clip.fitBackground`
   reads it. An effect on a fitted clip sees the picture as its frame.
 
+- **SwiftUI views in the video**: `ViewClip(duration:) { context in … }` is a clip
+  drawn by a SwiftUI view once per frame, and `ViewOverlay { context in … }` an
+  overlay. The `ViewContext` holds the time, the progress, the frame number and
+  the size, so the view animates by time: a chart that grows, a counter that
+  ticks. A ViewClip is laid out at the frame's size, or its region's, at a scale
+  of 1; it chains, layers, transforms and takes transitions like any clip.
+  Colours come out as SwiftUI draws them.
+
 ### Changed
 
 - `ImageClip`'s properties are now `public internal(set) var` instead of
