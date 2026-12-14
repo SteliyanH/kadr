@@ -5,6 +5,7 @@ import AVFoundation
 import CoreImage
 import Foundation
 import Kadr
+import SwiftUI
 
 // README.md:23
 func readmeSnippet_hero() async throws {
@@ -157,7 +158,28 @@ func readmeSnippet_titles() async throws {
     _ = url
 }
 
-// README.md:226
+// README.md:220
+func readmeSnippet9() async throws {
+    let url = try await Video {
+        ViewClip(duration: 4) { context in
+            VStack(spacing: 24) {
+                Text("\(Int(context.progress * 12_480)) downloads")
+                    .font(.system(size: 96, weight: .heavy).monospacedDigit())
+                ProgressView(value: context.progress)
+                    .frame(width: 800)
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.indigo)
+        }
+        VideoClip(url: droneURL).trimmed(to: 0...5)
+    }
+    .preset(.cinema)
+    .export(to: outputURL)
+    _ = url
+}
+
+// README.md:250
 func readmeSnippet_kadrVertical() async throws {
     let url = try await Video { VideoClip(url: droneURL).trimmed(to: 0...6) }
         .preset(.reelsAndShorts)
@@ -165,7 +187,7 @@ func readmeSnippet_kadrVertical() async throws {
     _ = url
 }
 
-// README.md:239
+// README.md:263
 func readmeSnippet_rawAVFoundation() async throws {
     func exportVertical(source: URL, to output: URL) async throws {
         let asset = AVURLAsset(url: source)

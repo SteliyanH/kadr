@@ -215,6 +215,30 @@ let url = try await Video {
 .export(to: outputURL)
 ```
 
+### A SwiftUI view, frame by frame
+
+```swift
+let url = try await Video {
+    ViewClip(duration: 4) { context in
+        VStack(spacing: 24) {
+            Text("\(Int(context.progress * 12_480)) downloads")
+                .font(.system(size: 96, weight: .heavy).monospacedDigit())
+            ProgressView(value: context.progress)
+                .frame(width: 800)
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.indigo)
+    }
+    VideoClip(url: droneURL).trimmed(to: 0...5)
+}
+.preset(.cinema)
+.export(to: outputURL)
+```
+
+`ViewClip` draws any SwiftUI view once per frame, from a context with the time and
+progress; `ViewOverlay` does the same on top of the video. Swift Charts work too.
+
 ## Why kadr?
 
 FFmpegKit retired in January 2025. Pixel SDK sunset in February 2025. AVFoundation is powerful but verbose. The Swift video ecosystem needs a modern, native, declarative library.
@@ -309,6 +333,7 @@ cannot drift out of date here either.
 - Result-builder DSL over `Video`, `Track`, `VideoClip`, `ImageClip` and `TitleSequence`, `async`/`await` throughout, no third-party dependencies.
 - Multi-track timelines with named lanes and per-track opacity; time-anchored audio tracks.
 - `Split` and `Grid` for clips side by side or in a grid, `placed(in:)` for any part of the frame, `fit(background: .blur())` for a portrait clip in a landscape frame, shape masks, and blend modes from screen to luminosity.
+- `ViewClip` and `ViewOverlay` draw any SwiftUI view into the video, frame by frame, driven by a time and progress context: charts, counters, title cards.
 - `KadrVideoCompositor` for custom per-frame compositing, and `makePlayerItem()` so a composition previews before it exports.
 
 **Transform and animation**

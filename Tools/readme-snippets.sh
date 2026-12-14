@@ -82,7 +82,7 @@ blocks() {
 }
 
 readme() {
-    header README.md
+    header README.md SwiftUI
     blocks "$root/README.md" README.md readmeSnippet
 }
 
