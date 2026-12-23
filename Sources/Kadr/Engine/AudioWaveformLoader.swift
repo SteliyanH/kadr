@@ -59,53 +59,60 @@ public enum AudioWaveformLoader {
             .map { Int($0) }
             .first ?? 1
 
-        // Stream samples. We accumulate a mono buffer of magnitudes (already abs-ed
-        // and downmixed) and bucket at the end. For very long assets this could be
-        // memory-heavy; the trade-off is simpler math and one-pass bucketing.
-        var monoMagnitudes: [Float] = []
-        monoMagnitudes.reserveCapacity(1 << 20)  // 1M samples ≈ 4 MB; grow as needed.
+        // The read loop blocks, so it runs on a thread of its own rather than the
+        // cooperative pool. See `BlockingWork`.
+        nonisolated(unsafe) let reader_ = reader
+        nonisolated(unsafe) let output = trackOutput
+        return try await BlockingWork.run("waveform") { cancellation in
+            // Stream samples. We accumulate a mono buffer of magnitudes (already abs-ed
+            // and downmixed) and bucket at the end. For very long assets this could be
+            // memory-heavy; the trade-off is simpler math and one-pass bucketing.
+            var monoMagnitudes: [Float] = []
+            monoMagnitudes.reserveCapacity(1 << 20)  // 1M samples ≈ 4 MB; grow as needed.
 
-        while reader.status == .reading, let sampleBuffer = trackOutput.copyNextSampleBuffer() {
-            guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { continue }
+            while reader_.status == .reading, let sampleBuffer = output.copyNextSampleBuffer() {
+                try cancellation.check()
+                guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { continue }
 
-            var totalLength = 0
-            var dataPointer: UnsafeMutablePointer<Int8>?
-            let status = CMBlockBufferGetDataPointer(
-                blockBuffer,
-                atOffset: 0,
-                lengthAtOffsetOut: nil,
-                totalLengthOut: &totalLength,
-                dataPointerOut: &dataPointer
-            )
-            guard status == kCMBlockBufferNoErr, let pointer = dataPointer else { continue }
+                var totalLength = 0
+                var dataPointer: UnsafeMutablePointer<Int8>?
+                let status = CMBlockBufferGetDataPointer(
+                    blockBuffer,
+                    atOffset: 0,
+                    lengthAtOffsetOut: nil,
+                    totalLengthOut: &totalLength,
+                    dataPointerOut: &dataPointer
+                )
+                guard status == kCMBlockBufferNoErr, let pointer = dataPointer else { continue }
 
-            let floatCount = totalLength / MemoryLayout<Float>.size
-            let floats = UnsafeBufferPointer<Float>(
-                start: pointer.withMemoryRebound(to: Float.self, capacity: floatCount) { $0 },
-                count: floatCount
-            )
+                let floatCount = totalLength / MemoryLayout<Float>.size
+                let floats = UnsafeBufferPointer<Float>(
+                    start: pointer.withMemoryRebound(to: Float.self, capacity: floatCount) { $0 },
+                    count: floatCount
+                )
 
-            if channelCount <= 1 {
-                // Already mono — take absolute values.
-                for sample in floats {
-                    monoMagnitudes.append(abs(sample))
-                }
-            } else {
-                // Downmix interleaved channels: avg of magnitudes per frame.
-                let frameCount = floatCount / channelCount
-                for f in 0..<frameCount {
-                    var sum: Float = 0
-                    for c in 0..<channelCount {
-                        sum += abs(floats[f * channelCount + c])
+                if channelCount <= 1 {
+                    // Already mono — take absolute values.
+                    for sample in floats {
+                        monoMagnitudes.append(abs(sample))
                     }
-                    monoMagnitudes.append(sum / Float(channelCount))
+                } else {
+                    // Downmix interleaved channels: avg of magnitudes per frame.
+                    let frameCount = floatCount / channelCount
+                    for f in 0..<frameCount {
+                        var sum: Float = 0
+                        for c in 0..<channelCount {
+                            sum += abs(floats[f * channelCount + c])
+                        }
+                        monoMagnitudes.append(sum / Float(channelCount))
+                    }
                 }
             }
+
+            guard reader_.status == .completed else { return .empty }
+
+            let buckets = AudioWaveform.bucketPeaks(samples: monoMagnitudes, bucketCount: sampleCount)
+            return AudioWaveform(peaks: AudioWaveform.normalized(buckets))
         }
-
-        guard reader.status == .completed else { return .empty }
-
-        let buckets = AudioWaveform.bucketPeaks(samples: monoMagnitudes, bucketCount: sampleCount)
-        return AudioWaveform(peaks: AudioWaveform.normalized(buckets))
     }
 }
