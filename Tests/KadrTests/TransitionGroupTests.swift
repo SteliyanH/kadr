@@ -154,10 +154,10 @@ struct TransitionGroupTests {
         let piece = try await preRendered(run)
         let reference = try await export(Video { piece; floater })
         try await expectSameFrames(url, reference, at: [0.3, 0.65, 0.8, 0.95, 1.3])
-        // Red into yellow, halfway: AVFoundation stacks the two opacity ramps, so
-        // red × ½ + yellow × ¼, about (191, 64, 0).
+        // Red into yellow, halfway: an even mix, about (255, 128, 0). Before 1.6 the
+        // two opacity ramps stacked to red × ½ + yellow × ¼, about (191, 64, 0).
         let middle = try await rgb(url, at: 0.8, x: 32, y: 32)
-        #expect((160...220).contains(middle[0]) && (35...95).contains(middle[1]) && middle[2] < 30, "\(middle)")
+        #expect(middle[0] > 235 && (100...155).contains(middle[1]) && middle[2] < 30, "\(middle)")
         let corner = try await rgb(url, at: 0.8, x: 124, y: 3)
         #expect(corner.allSatisfy { $0 > 220 }, "the floater stays on top, got \(corner)")
     }
@@ -216,9 +216,9 @@ struct TransitionGroupTests {
             ImageClip(image(.black, .black), duration: 2)
             Track(at: 0) { first; Transition.dissolve(duration: 0.4); second }.effect(Invert())
         })
-        // The inverse of about (191, 64, 0).
+        // The inverse of about (255, 128, 0).
         let middle = try await rgb(url, at: 0.8, x: 32, y: 32)
-        #expect(middle[2] > 225 && (35...95).contains(middle[0]) && (160...220).contains(middle[1]), "\(middle)")
+        #expect(middle[2] > 225 && middle[0] < 30 && (100...155).contains(middle[1]), "\(middle)")
     }
 
     @Test func aLaidOutClipIsBlackAroundIt() async throws {

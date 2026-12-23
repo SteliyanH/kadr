@@ -79,6 +79,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Fixed
 
+- A dissolve dipped to about three quarters of its brightness halfway through,
+  on every route: both clips' opacity ramped, so neither was opaque at the
+  midpoint. The incoming clip now stays opaque under the outgoing one as it
+  fades, and a Track's dissolve is a linear mix of its two clips. Every dissolve
+  looks brighter in the middle than before.
 - A clip with a speed curve placed after a transition failed to export with
   "The video could not be composed" (-11841). AVFoundation rounds each scaled
   segment of the curve, so the clip could end a tick later than kadr placed it;
