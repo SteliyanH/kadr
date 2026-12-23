@@ -80,9 +80,11 @@ internal enum ImageEncoder {
         codec: Codec,
         to outputURL: URL
     ) async throws {
-        let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4)
+        // A transparent video keeps the image's alpha: HEVC with alpha, in a movie.
+        let transparent = CompositionBuilder.transparent
+        let writer = try AVAssetWriter(outputURL: outputURL, fileType: transparent ? .mov : .mp4)
 
-        let videoCodec: AVVideoCodecType = codec == .hevc ? .hevc : .h264
+        let videoCodec: AVVideoCodecType = transparent ? .hevcWithAlpha : codec == .hevc ? .hevc : .h264
         let videoSettings: [String: Any] = [
             AVVideoCodecKey: videoCodec,
             AVVideoWidthKey: width,
@@ -172,7 +174,10 @@ internal enum ImageEncoder {
         }
 
         let frame = CGRect(x: 0, y: 0, width: width, height: height)
-        context.setFillColor(background?.cgColor ?? CGColor(gray: 0, alpha: 1))
+        // A new pixel buffer holds whatever its memory last held, and filling with a
+        // clear colour draws nothing over it, so it's cleared first.
+        context.clear(frame)
+        context.setFillColor(background?.cgColor ?? CGColor(gray: 0, alpha: CompositionBuilder.transparent ? 0 : 1))
         context.fill(frame)
         context.interpolationQuality = .high
         context.draw(cgImage, in: placement(of: CGSize(width: cgImage.width, height: cgImage.height), in: frame.size, fit: background != nil))

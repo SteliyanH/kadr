@@ -177,9 +177,12 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
         // opaque, black where nothing is drawn. Mid-dissolve the composite is
         // translucent (each side faded by its ramp), and an effect that reads colour
         // and alpha apart would come out darker there.
+        // A transparent video keeps its clear areas, and its effects see them as such.
         if let effects = instruction?.videoEffects {
             let frame = CGRect(origin: .zero, size: renderContext.size)
-            output = output.composited(over: CIImage(color: .black).cropped(to: frame))
+            if instruction?.isTransparent != true {
+                output = output.composited(over: CIImage(color: .black).cropped(to: frame))
+            }
             output = effects.apply(to: output, at: request.compositionTime, renderSize: renderContext.size)
         }
         // Overlays drawn by code, over everything.
@@ -231,7 +234,7 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
             }
             placed[trackID] = image
         }
-        return group.draw(placed, at: time, renderSize: renderSize)
+        return group.draw(placed, at: time, renderSize: renderSize, transparent: instruction.isTransparent)
     }
 
     // MARK: - Layer geometry
@@ -277,6 +280,10 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
 
     /// Overlays drawn by code, last, in the order they were added. Added in 1.5.
     var overlays: [PreparedOverlay] = []
+
+    /// Whether the video is exported with an alpha channel: where nothing is drawn
+    /// stays clear, under transitions and effects too, instead of black. Added in 1.6.
+    var isTransparent = false
 
     /// Blend modes of the clips drawn on each track, by the composition time they
     /// play. A track without an entry draws over the layers below. Added in 1.6.

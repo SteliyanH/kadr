@@ -360,7 +360,7 @@ cannot drift out of date here either.
 - `Caption` value type and `Video.captions(_:)` bake cues as an `AVMetadataItem` group at export. File parsing for SRT, VTT, iTT, ASS and SSA lives in [`kadr-captions`](https://github.com/SteliyanH/kadr-captions); the core stays a bridge.
 
 **Export**
-- MP4 in H.264 or HEVC, a sound-only `.m4a` (`exportAudio(to:)`), a GIF or animated PNG (`exportAnimatedImage(to:)`), or a PNG, JPEG or HEIC per frame (`exportFrames(to:)`). `ExportQuality.fileSize(bytes:)` aims for a file size.
+- MP4 in H.264 or HEVC, a sound-only `.m4a` (`exportAudio(to:)`), a GIF or animated PNG (`exportAnimatedImage(to:)`), or a PNG, JPEG or HEIC per frame (`exportFrames(to:)`), or HEVC with alpha in a `.mov` (`transparentBackground()`). `ExportQuality.fileSize(bytes:)` aims for a file size.
 - `ThumbnailGenerator` reuses one `AVAssetImageGenerator` across many frame requests, with a batch `AsyncThrowingStream` for filmstrips and cooperative `cancel()`.
 - `CancellationToken` backed by real synchronisation, not an unchecked claim.
 

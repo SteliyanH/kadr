@@ -24,6 +24,8 @@ private struct WriterConfig: @unchecked Sendable {
     let captions: [Caption]
     let outputURL: URL
     let cancellationToken: CancellationToken
+    /// HEVC with alpha in a movie. Added in 1.6.
+    let transparent: Bool
 }
 
 /// A reader output and the writer input it feeds. `@unchecked Sendable` for the
@@ -59,6 +61,7 @@ internal enum AssetWriterExporter {
         preset: Preset,
         bitrate: Int,
         captions: [Caption] = [],
+        transparent: Bool = false,
         to outputURL: URL,
         cancellationToken: CancellationToken = CancellationToken()
     ) -> AsyncThrowingStream<ExportProgress, Error> {
@@ -70,7 +73,8 @@ internal enum AssetWriterExporter {
             bitrate: bitrate,
             captions: captions,
             outputURL: outputURL,
-            cancellationToken: cancellationToken
+            cancellationToken: cancellationToken,
+            transparent: transparent
         )
 
         return AsyncThrowingStream { continuation in
@@ -105,7 +109,7 @@ internal enum AssetWriterExporter {
                     }
 
                     let reader = try AVAssetReader(asset: asset)
-                    let writer = try AVAssetWriter(outputURL: config.outputURL, fileType: .mp4)
+                    let writer = try AVAssetWriter(outputURL: config.outputURL, fileType: config.transparent ? .mov : .mp4)
                     // No AVAssetExportSession here, so the token gets a teardown
                     // closure instead. Without it a cancel during a stalled read would
                     // wait for the pump loop to notice, which it might never do if the
@@ -147,7 +151,7 @@ internal enum AssetWriterExporter {
                     reader.add(videoOutput)
 
                     let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
-                        AVVideoCodecKey: codecKey(for: config.preset),
+                        AVVideoCodecKey: config.transparent ? AVVideoCodecType.hevcWithAlpha : codecKey(for: config.preset),
                         AVVideoWidthKey: Int(renderSize.width),
                         AVVideoHeightKey: Int(renderSize.height),
                         AVVideoCompressionPropertiesKey: [
