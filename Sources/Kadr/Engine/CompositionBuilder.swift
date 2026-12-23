@@ -18,6 +18,11 @@ internal enum CompositionBuilder {
         let videoComposition: AVMutableVideoComposition?
     }
 
+    /// Whether the video being built is exported with an alpha channel. Set by
+    /// `build(transparent:)` for its duration, so the builders and the image encoder
+    /// read it without passing it through every call. Added in 1.6.
+    @TaskLocal static var transparent = false
+
     /// Whether `build` takes the multi-track path, the only one that runs a
     /// ``MultiInputCompositor``. `Video.diagnose()` asks the same question.
     static func usesMultiTrackPath(_ clips: [any Clip]) -> Bool {
@@ -49,8 +54,10 @@ internal enum CompositionBuilder {
         for clips: [any Clip], multiInputCompositor: (any MultiInputCompositor)?, videoEffects: [any VideoEffect] = [],
         hasRenderableOverlays: Bool = false
     ) -> Route {
+        // A transparent video is drawn by kadr's compositor, whose frames keep their
+        // alpha: the built-in one fills what nothing covers with black.
         let compositorWork = multiInputCompositor != nil || !videoEffects.isEmpty || hasRenderableOverlays
-            || hasDirectLayerWork(clips) || hasBlendModes(clips) || hasRegions(clips)
+            || hasDirectLayerWork(clips) || hasBlendModes(clips) || hasRegions(clips) || transparent
         if usesMultiTrackPath(clips) { return .multiTrack(inCompositor: compositorWork || hasTransitionGroups(clips)) }
         if clips.contains(where: { $0 is any TransitionClip }) {
             // A custom transition is drawn by the compositor.
@@ -137,7 +144,33 @@ internal enum CompositionBuilder {
         multiInputCompositor: (any MultiInputCompositor)? = nil,
         compositorWindow: CMTimeRange? = nil,
         videoEffects: [any VideoEffect] = [],
-        renderableOverlays: [any OverlayRenderable] = []
+        renderableOverlays: [any OverlayRenderable] = [],
+        transparent: Bool = false
+    ) async throws -> CompositionResult {
+        try await $transparent.withValue(transparent) {
+            let result = try await buildComposition(
+                from: clips, audioTracks: audioTracks, preset: preset, cropRect: cropRect,
+                multiInputCompositor: multiInputCompositor, compositorWindow: compositorWindow,
+                videoEffects: videoEffects, renderableOverlays: renderableOverlays
+            )
+            if transparent {
+                for case let instruction as KadrVideoCompositionInstruction in result.videoComposition?.instructions ?? [] {
+                    instruction.isTransparent = true
+                }
+            }
+            return result
+        }
+    }
+
+    private static func buildComposition(
+        from clips: [any Clip],
+        audioTracks: [AudioTrack],
+        preset: Preset,
+        cropRect: CGRect?,
+        multiInputCompositor: (any MultiInputCompositor)?,
+        compositorWindow: CMTimeRange?,
+        videoEffects: [any VideoEffect],
+        renderableOverlays: [any OverlayRenderable]
     ) async throws -> CompositionResult {
         let clips = try await preparingRenderables(
             in: try await resolvingUntrimmedDurations(in: clips),
@@ -2376,9 +2409,10 @@ internal enum CompositionBuilder {
         at insertionPoint: inout CMTime,
         preset: Preset
     ) async throws {
+        // With an alpha channel the image is kept in a movie.
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
-            .appendingPathExtension("mp4")
+            .appendingPathExtension(transparent ? "mov" : "mp4")
 
         _ = try await ImageEncoder.encode(
             image: clip.image,

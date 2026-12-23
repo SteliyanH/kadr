@@ -66,13 +66,14 @@ struct TransitionGroup: Sendable {
 
     /// The group at `time` on a `renderSize` frame, from `placed`: each playing clip's
     /// frame placed on the canvas. `nil` outside the group, so lower layers show.
-    func draw(_ placed: [CMPersistentTrackID: CIImage], at time: CMTime, renderSize: CGSize) -> CIImage? {
+    /// For a `transparent` video the group draws over clear instead of black.
+    func draw(_ placed: [CMPersistentTrackID: CIImage], at time: CMTime, renderSize: CGSize, transparent: Bool = false) -> CIImage? {
         guard range.containsTime(time) else { return nil }
         // Core Image's origin is the bottom left.
         let canvas = region.map {
             CGRect(x: $0.minX, y: canvasSize.height - $0.maxY, width: $0.width, height: $0.height)
         } ?? CGRect(origin: .zero, size: canvasSize)
-        let black = CIImage(color: .black).cropped(to: canvas)
+        let black = CIImage(color: transparent ? .clear : .black).cropped(to: canvas)
         func backed(_ trackID: CMPersistentTrackID) -> CIImage {
             placed[trackID].map { $0.composited(over: black) } ?? black
         }

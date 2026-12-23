@@ -266,6 +266,21 @@ func doccSnippet_Cookbook_23() async throws {
 
 // Kadr.docc/Cookbook.md:368
 func doccSnippet_Cookbook_24() async throws {
+    let title = try await Video {
+        ViewClip(duration: 3) { context in
+            Text("Chapter one")
+                .font(.system(size: 140, weight: .bold))
+                .foregroundStyle(.white)
+                .opacity(min(context.time / 0.5, 1))
+        }
+    }
+    .transparentBackground()
+    .export(to: titleURL)                      // a .mov
+    _ = title
+}
+
+// Kadr.docc/Cookbook.md:389
+func doccSnippet_Cookbook_25() async throws {
     let sound = try await Video {
         VideoClip(url: clipURL)
     }
@@ -274,8 +289,8 @@ func doccSnippet_Cookbook_24() async throws {
     _ = sound
 }
 
-// Kadr.docc/Cookbook.md:381
-func doccSnippet_Cookbook_25() async throws {
+// Kadr.docc/Cookbook.md:402
+func doccSnippet_Cookbook_26() async throws {
     let stills = try await Video {
         VideoClip(url: clipURL)
     }
@@ -283,8 +298,8 @@ func doccSnippet_Cookbook_25() async throws {
     _ = stills
 }
 
-// Kadr.docc/Cookbook.md:393
-func doccSnippet_Cookbook_26() async throws {
+// Kadr.docc/Cookbook.md:414
+func doccSnippet_Cookbook_27() async throws {
     let cover = try await Video {
         VideoClip(url: clipURL)
     }
@@ -292,8 +307,8 @@ func doccSnippet_Cookbook_26() async throws {
     _ = cover
 }
 
-// Kadr.docc/Cookbook.md:402
-func doccSnippet_Cookbook_27() async throws {
+// Kadr.docc/Cookbook.md:423
+func doccSnippet_Cookbook_28() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }

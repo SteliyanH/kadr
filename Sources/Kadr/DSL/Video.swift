@@ -67,6 +67,10 @@ public struct Video: Sendable {
 
     public internal(set) var captions: [Caption]
 
+    /// Whether the video is exported with an alpha channel. Set via
+    /// ``transparentBackground()``. Added in 1.6.
+    public internal(set) var isTransparent = false
+
     /// Effects applied to the whole video, on its frame, before overlays, in the
     /// order they were added. Set via ``effect(_:)``. Added in 1.5.
     public internal(set) var effects: [any VideoEffect] = []
@@ -121,7 +125,7 @@ public struct Video: Sendable {
         guard clips.count == 1, let clip = clips.first as? ImageClip,
               !clip.hasAnimationOrLayout, clip.startTime == nil, clip.effects.isEmpty,
               overlays.isEmpty, crop == nil, audioTracks.isEmpty, captions.isEmpty, effects.isEmpty,
-              quality == .automatic else { return nil }
+              quality == .automatic, !isTransparent else { return nil }
         return clip
     }
 
@@ -210,6 +214,54 @@ public struct Video: Sendable {
 
     public func preset(_ preset: Preset) -> Video {
         with { $0.preset = preset }
+    }
+
+    /// Exports the video with an alpha channel, so what no clip covers stays
+    /// see-through: a title, a lower third or an animated sticker to lay over other
+    /// footage in another app.
+    ///
+    /// ```swift
+    /// let title = try await Video {
+    ///     ViewClip(duration: 3) { context in
+    ///         Text("Chapter one").font(.system(size: 120, weight: .bold))
+    ///             .foregroundStyle(.white)
+    ///             .opacity(context.progress)
+    ///     }
+    /// }
+    /// .transparentBackground()
+    /// .export(to: titleURL)      // a .mov
+    /// ```
+    ///
+    /// The file is HEVC with alpha in a QuickTime movie, whatever the preset's codec,
+    /// so `export(to:)` needs a `.mov` URL. Transitions, gaps and the areas around a
+    /// clip in a ``Region`` stay clear instead of black, and a transparent image in an
+    /// ``ImageClip`` keeps its transparency. Videos are opaque, so a ``VideoClip``
+    /// covers what it fills. Exports only: preview and thumbnails show the frame as
+    /// before.
+    ///
+    /// Overlays drawn by Core Animation (``TextOverlay``, ``ImageOverlay`` and the
+    /// other built-in ones) make every frame they're drawn on opaque, so a transparent
+    /// export throws ``KadrError/unsupportedFormat(_:)`` if it has any. Draw them with
+    /// a ``ViewOverlay`` instead, which kadr's compositor draws. Added in 1.6.
+    public func transparentBackground() -> Video {
+        with { $0.isTransparent = true }
+    }
+
+    /// Throws unless a transparent video can be one: it's exported to a `.mov`, the
+    /// only file that holds HEVC with alpha, and has no overlays drawn by Core
+    /// Animation, which makes every frame it draws on opaque.
+    static func checkTransparent(_ url: URL, transparent: Bool, builtInOverlays: [any Overlay]) throws {
+        guard transparent else { return }
+        guard url.pathExtension.lowercased() == "mov" else {
+            throw KadrError.unsupportedFormat(
+                "A transparent video is a QuickTime movie: export it to a .mov URL, not .\(url.pathExtension)."
+            )
+        }
+        guard builtInOverlays.isEmpty else {
+            throw KadrError.unsupportedFormat(
+                "Text, image and sticker overlays make a transparent video opaque. Draw them with a ViewOverlay instead."
+            )
+        }
     }
 
     /// Add an overlay drawn on top of the composition for its full duration.
@@ -362,6 +414,7 @@ public struct Video: Sendable {
         // Multi-clip path: CompositionBuilder → ExportEngine. Renderable overlays are
         // drawn by the compositor; the rest by Core Animation in the export.
         let (builtInOverlays, renderableOverlays) = try partitionedOverlays()
+        try Video.checkTransparent(url, transparent: isTransparent, builtInOverlays: builtInOverlays)
         let result = try await CompositionBuilder.build(
             from: clips,
             audioTracks: audioTracks,
@@ -370,7 +423,8 @@ public struct Video: Sendable {
             multiInputCompositor: multiInputCompositor,
             compositorWindow: compositorWindow,
             videoEffects: effects,
-            renderableOverlays: renderableOverlays
+            renderableOverlays: renderableOverlays,
+            transparent: isTransparent
         )
 
         let stream = ExportEngine.export(
@@ -382,6 +436,7 @@ public struct Video: Sendable {
             preset: preset,
             captions: captions,
             quality: quality,
+            transparent: isTransparent,
             to: url
         )
 
@@ -395,7 +450,7 @@ public struct Video: Sendable {
     /// progress reporting via `AsyncThrowingStream<ExportProgress, Error>`,
     /// estimated time remaining, or cancellation. Otherwise prefer ``export(to:)``.
     public func exporter(to url: URL) -> Exporter {
-        Exporter(clips: clips, audioTracks: audioTracks, preset: preset, overlays: overlays, crop: crop, multiInputCompositor: multiInputCompositor, compositorWindow: compositorWindow, captions: captions, quality: quality, imageFastPathClip: imageFastPathClip, effects: effects, outputURL: url)
+        Exporter(clips: clips, audioTracks: audioTracks, preset: preset, overlays: overlays, crop: crop, multiInputCompositor: multiInputCompositor, compositorWindow: compositorWindow, captions: captions, quality: quality, imageFastPathClip: imageFastPathClip, effects: effects, transparent: isTransparent, outputURL: url)
     }
 
     // MARK: - Preview
