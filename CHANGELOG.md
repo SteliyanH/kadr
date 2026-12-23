@@ -60,6 +60,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   ticks. A ViewClip is laid out at the frame's size, or its region's, at a scale
   of 1; it chains, layers, transforms and takes transitions like any clip.
   Colours come out as SwiftUI draws them.
+- **Transparent export**: `Video.transparentBackground()` exports HEVC with alpha
+  in a `.mov`, so what no clip covers stays see-through: titles, lower thirds and
+  stickers to lay over other footage. Gaps, transitions, a region's surroundings
+  and a transparent image in an `ImageClip` stay clear. Overlays drawn by Core
+  Animation make the frame opaque, so a transparent export refuses them; use a
+  `ViewOverlay`.
 - **More export formats**: `exportAudio(to:)` writes only the sound, mixed, as an
   `.m4a`. `exportAnimatedImage(to:format:frameRate:loopCount:)` writes a GIF or an
   animated PNG. `exportFrames(to:format:frameRate:)` writes one PNG, JPEG or HEIC

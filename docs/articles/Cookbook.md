@@ -363,6 +363,27 @@ let gif = try await Video {
 A GIF is the size of the preset, so keep it small. For full colour, pass
 `format: .png` for an animated PNG; `loopCount:` sets how many times it plays.
 
+### How do I export a title with a transparent background?
+
+```swift
+let title = try await Video {
+    ViewClip(duration: 3) { context in
+        Text("Chapter one")
+            .font(.system(size: 140, weight: .bold))
+            .foregroundStyle(.white)
+            .opacity(min(context.time / 0.5, 1))
+    }
+}
+.transparentBackground()
+.export(to: titleURL)                      // a .mov
+```
+
+The movie is HEVC with alpha: where nothing is drawn stays see-through, so it lays
+over other footage in Final Cut Pro, iMovie or another kadr video. Export it to a
+`.mov`. Draw overlays with ``ViewOverlay``: text, image and sticker overlays are
+drawn by Core Animation, which makes the frame opaque, so a transparent export
+refuses them.
+
 ### How do I export just the sound?
 
 ```swift
