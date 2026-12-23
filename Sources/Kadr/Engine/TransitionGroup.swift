@@ -122,9 +122,14 @@ extension TransitionGroup.Join {
         let progress = min(1, max(0, elapsed.seconds / range.duration.seconds))
         switch kind {
         case .dissolve:
-            // Both opacity ramps, with the outgoing clip on top.
-            let below = TransitionGroup.faded(incoming, Float(progress)).composited(over: black)
-            return TransitionGroup.faded(outgoing, Float(1 - progress)).composited(over: below)
+            // A linear mix of the two. Before 1.6 both were faded and stacked, and the
+            // frame dipped to three quarters of its brightness halfway through.
+            return outgoing
+                .applyingFilter("CIDissolveTransition", parameters: [
+                    kCIInputTargetImageKey: incoming, kCIInputTimeKey: progress,
+                ])
+                .cropped(to: canvas)
+                .composited(over: black)
         case .fade:
             // Through black: the outgoing clip fades out over the first half, the
             // incoming one in over the second.

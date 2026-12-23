@@ -1476,8 +1476,10 @@ internal enum CompositionBuilder {
                     inst.timeRange = xRange
                     let outLayer = makeLayerInstruction(for: track, preset: preset, orientations: orientations, cropTransform: cropTransform)
                     outLayer.setOpacityRamp(fromStartOpacity: 1.0, toEndOpacity: 0.0, timeRange: xRange)
+                    // The incoming clip stays opaque under the outgoing one as it fades.
+                    // Before 1.6 both ramped, and the frame dipped to three quarters of
+                    // its brightness halfway through.
                     let inLayer = makeLayerInstruction(for: incomingTrack, preset: preset, orientations: orientations, cropTransform: cropTransform)
-                    inLayer.setOpacityRamp(fromStartOpacity: 0.0, toEndOpacity: 1.0, timeRange: xRange)
                     inst.layerInstructions = [outLayer, inLayer]
                     instructions.append(inst)
 
