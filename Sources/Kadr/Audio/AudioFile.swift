@@ -126,25 +126,31 @@ extension Loudness {
         reader.add(output)
         guard reader.startReading() else { throw AudioFileError.unreadable(fileName: name) }
 
-        var meter = LoudnessMeter(sampleRate: sampleRate, channels: channels)
-        var chunk: [Float] = []
-        var read = false
-        while let buffer = output.copyNextSampleBuffer() {
-            try Task.checkCancellation()
-            guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
-            let length = CMBlockBufferGetDataLength(block)
-            let count = length / MemoryLayout<Float>.size
-            if chunk.count < count { chunk = [Float](repeating: 0, count: count) }
-            let copied = chunk.withUnsafeMutableBytes { raw in
-                CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: count * MemoryLayout<Float>.size, destination: raw.baseAddress!)
+        // The read loop blocks, so it runs on a thread of its own rather than the
+        // cooperative pool. See `BlockingWork`.
+        nonisolated(unsafe) let reader_ = reader
+        nonisolated(unsafe) let output_ = output
+        return try await BlockingWork.run("loudness") { cancellation in
+            var meter = LoudnessMeter(sampleRate: sampleRate, channels: channels)
+            var chunk: [Float] = []
+            var read = false
+            while let buffer = output_.copyNextSampleBuffer() {
+                try cancellation.check()
+                guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
+                let length = CMBlockBufferGetDataLength(block)
+                let count = length / MemoryLayout<Float>.size
+                if chunk.count < count { chunk = [Float](repeating: 0, count: count) }
+                let copied = chunk.withUnsafeMutableBytes { raw in
+                    CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: count * MemoryLayout<Float>.size, destination: raw.baseAddress!)
+                }
+                guard copied == kCMBlockBufferNoErr else { continue }
+                chunk.withUnsafeBufferPointer { meter.add(interleaved: UnsafeBufferPointer(rebasing: $0[0..<count])) }
+                read = true
             }
-            guard copied == kCMBlockBufferNoErr else { continue }
-            chunk.withUnsafeBufferPointer { meter.add(interleaved: UnsafeBufferPointer(rebasing: $0[0..<count])) }
-            read = true
+            if reader_.status == .failed { throw AudioFileError.unreadable(fileName: name) }
+            guard read else { throw AudioFileError.empty(fileName: name) }
+            return meter.measurement()
         }
-        if reader.status == .failed { throw AudioFileError.unreadable(fileName: name) }
-        guard read else { throw AudioFileError.empty(fileName: name) }
-        return meter.measurement()
     }
 }
 
