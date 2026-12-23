@@ -88,6 +88,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   frame kadr's compositor drew for as long as the source frames stayed the same.
   kadr's instruction now says its frames change (`containsTweening`), so the
   compositor draws every frame.
+- Reversing, measuring loudness and loading a waveform could hang when several
+  ran at once. Their blocking reads ran on Swift's cooperative pool, one thread
+  per core, and once every thread was waiting on a decoder nothing else could
+  run. They now run on threads of their own.
+- `.reversed()` no longer holds the whole clip in memory: it decodes a second at a
+  time from the end. Ten seconds of 1080p used to take about 2.4 GB.
 - Export now asks for the whole composition. Left to choose, the export session
   sometimes stopped at the last frame read from a file, so under load a freeze
   at the end of a video came out cut short or missing.
