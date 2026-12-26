@@ -101,9 +101,12 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
             guard let window = instruction?.compositorWindow else { return true }
             return window.containsTime(request.compositionTime)
         }()
-        let compositor: any MultiInputCompositor = useUserCompositor
-            ? (instruction!.multiInputCompositor!)
-            : AlphaCompositeBlender()
+        let compositor: any MultiInputCompositor
+        if useUserCompositor {
+            compositor = instruction!.multiInputCompositor!
+        } else {
+            compositor = AlphaCompositeBlender(modes: [])
+        }
 
         // Pull each track's source frame in instruction declaration order. AVFoundation
         // returns the buffer in the format we requested via `sourcePixelBufferAttributes`.
@@ -139,6 +142,10 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
             if let geometry = instruction.flatMap({ geometry(for: trackID, in: $0) }) {
                 image = geometry.place(image, at: request.compositionTime, renderSize: renderContext.size)
             }
+            // A clip placed in a region is cut off at its edges.
+            if let instruction, let layout = instruction.layout(for: trackID, at: request.compositionTime) {
+                image = layout.draw(image, frameHeight: renderContext.size.height, offset: instruction.cropOffset)
+            }
             // A Track's effects, on its clips placed on the video's frame.
             if let effects = instruction?.trackEffects[trackID] {
                 image = effects.apply(to: image, at: request.compositionTime, renderSize: renderContext.size)
@@ -153,19 +160,29 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
             images = transition.draw(images, trackIDs: drawnTrackIDs, at: request.compositionTime, renderSize: renderContext.size)
         }
 
-        // Run the user's (or default) compositor.
+        // Run the user's (or default) compositor. The default one mixes each layer in
+        // its clip's blend mode.
         let context = CompositorContext(
             time: request.compositionTime,
             renderSize: renderContext.size
         )
-        var output = compositor.process(images: images, context: context)
+        var output: CIImage
+        if !useUserCompositor, let instruction, !instruction.blendModes.isEmpty, images.count == drawnTrackIDs.count {
+            let modes = drawnTrackIDs.map { instruction.blendMode(for: $0, at: request.compositionTime) }
+            output = AlphaCompositeBlender(modes: modes).process(images: images, context: context)
+        } else {
+            output = compositor.process(images: images, context: context)
+        }
         // The video's effects, on every clip composited — the frame as it's written:
         // opaque, black where nothing is drawn. Mid-dissolve the composite is
         // translucent (each side faded by its ramp), and an effect that reads colour
         // and alpha apart would come out darker there.
+        // A transparent video keeps its clear areas, and its effects see them as such.
         if let effects = instruction?.videoEffects {
             let frame = CGRect(origin: .zero, size: renderContext.size)
-            output = output.composited(over: CIImage(color: .black).cropped(to: frame))
+            if instruction?.isTransparent != true {
+                output = output.composited(over: CIImage(color: .black).cropped(to: frame))
+            }
             output = effects.apply(to: output, at: request.compositionTime, renderSize: renderContext.size)
         }
         // Overlays drawn by code, over everything.
@@ -212,9 +229,12 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
             if let geometry = geometry(for: trackID, in: instruction) {
                 image = geometry.place(image, at: time, renderSize: group.canvasSize)
             }
+            if let layout = instruction.layout(for: trackID, at: time) {
+                image = layout.draw(image, frameHeight: group.canvasSize.height)
+            }
             placed[trackID] = image
         }
-        return group.draw(placed, at: time, renderSize: renderSize)
+        return group.draw(placed, at: time, renderSize: renderSize, transparent: instruction.isTransparent)
     }
 
     // MARK: - Layer geometry
@@ -261,6 +281,30 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
     /// Overlays drawn by code, last, in the order they were added. Added in 1.5.
     var overlays: [PreparedOverlay] = []
 
+    /// Whether the video is exported with an alpha channel: where nothing is drawn
+    /// stays clear, under transitions and effects too, instead of black. Added in 1.6.
+    var isTransparent = false
+
+    /// Blend modes of the clips drawn on each track, by the composition time they
+    /// play. A track without an entry draws over the layers below. Added in 1.6.
+    var blendModes: [CMPersistentTrackID: [BlendSpan]] = [:]
+
+    func blendMode(for trackID: CMPersistentTrackID, at time: CMTime) -> BlendMode? {
+        blendModes[trackID]?.first { $0.range.containsTime(time) }?.mode
+    }
+
+    /// How the clips on each track are laid out, by the composition time they play:
+    /// the region they're in on the canvas, and whether they're fitted. A track
+    /// without an entry fills the frame. Added in 1.6.
+    var layouts: [CMPersistentTrackID: [LayoutSpan]] = [:]
+    /// Where the video's crop starts on the canvas, from the top left: what a region
+    /// moves by on a track drawn straight onto the cropped frame.
+    var cropOffset: CGPoint = .zero
+
+    func layout(for trackID: CMPersistentTrackID, at time: CMTime) -> LayoutSpan? {
+        layouts[trackID]?.first { $0.range.containsTime(time) }
+    }
+
     /// The custom transition this instruction draws, if it's one. Added in 1.5.
     var customTransition: CustomTransitionWork?
 
@@ -277,6 +321,12 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
     /// through unmodified. The base class's property is read-only; override is the
     /// supported way to express this.
     override var passthroughTrackID: CMPersistentTrackID { kCMPersistentTrackID_Invalid }
+
+    /// Frames change even where the source frames don't: a ``RenderableClip`` or a
+    /// SwiftUI view is drawn over a still placeholder, and effects, overlays and
+    /// keyframes move over stills. Without this AVFoundation reuses the first frame it
+    /// composed for as long as the source frames stay the same.
+    override var containsTweening: Bool { true }
 
     /// Override to expose the stored required-track-IDs to AVFoundation. AVFoundation
     /// uses this list to schedule which source frames it must decode and pass into
@@ -302,5 +352,35 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
             geometryStore[trackID] = geometry
             return geometry
         }
+    }
+}
+
+/// Where a clip is laid out, over the composition time it plays: the part of the
+/// frame it's placed in, and whether it fills it or is fitted into it.
+struct LayoutSpan: Sendable {
+    let range: CMTimeRange
+    /// In pixels of the canvas, the preset's frame before the video's crop, from the
+    /// top left. The whole canvas for a clip that's only fitted.
+    let rect: CGRect
+    /// What's drawn around the clip when it's fitted, or `nil` when it fills `rect`.
+    var fit: FitBackground?
+
+    /// `image`, placed on a frame `frameHeight` tall whose top left is at `offset` on
+    /// the canvas, cut to the region, over its fitted background if it has one.
+    func draw(_ image: CIImage, frameHeight: CGFloat, offset: CGPoint = .zero) -> CIImage {
+        let local = rect.offsetBy(dx: -offset.x, dy: -offset.y)
+        let frame = CGRect(x: local.minX, y: frameHeight - local.maxY, width: local.width, height: local.height)
+        return fit?.draw(image, in: frame) ?? image.cropped(to: frame)
+    }
+}
+
+/// A clip's blend mode over the composition time it plays.
+struct BlendSpan: Sendable {
+    let range: CMTimeRange
+    let mode: BlendMode
+
+    /// Whether `mode` needs the compositor: anything but drawing over.
+    static func blends(_ mode: BlendMode?) -> Bool {
+        mode != nil && mode != .normal
     }
 }

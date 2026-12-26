@@ -144,6 +144,22 @@ public struct VideoClip: Clip, Sendable {
     /// via ``opacity(_:animation:)``. Added in v0.8.
     public internal(set) var opacityAnimation: Animation<Double>?
 
+    /// Frames held still partway through the clip, in the order they were added. Set
+    /// via ``freeze(at:for:)-(CMTime,CMTime)``. Added in 1.6.
+    public internal(set) var freezeFrames: [FreezeFrame]
+
+    /// How the clip's colours mix with the layers below it, or `nil` to draw it over
+    /// them. Set via ``blendMode(_:)``. Added in 1.6.
+    public internal(set) var blendMode: BlendMode?
+
+    /// The part of the frame the clip is placed in, or `nil` for the whole frame. Set
+    /// via ``placed(in:)``. Added in 1.6.
+    public internal(set) var region: Region?
+
+    /// What's drawn around the clip when it's fitted into its frame, or `nil` to fill
+    /// the frame. Set via ``fit(background:)``. Added in 1.6.
+    public internal(set) var fitBackground: FitBackground?
+
     /// Timeline contribution after trim and speed are applied. Returns `CMTime.zero` when
     /// the clip hasn't been trimmed (the source asset's duration isn't known synchronously
     /// — call ``metadata`` for that).
@@ -152,6 +168,11 @@ public struct VideoClip: Clip, Sendable {
             // Synchronous fallback — actual duration requires async asset loading
             return .zero
         }
+        return freezeFrames.reduce(playedDuration(of: trimRange)) { CMTimeAdd($0, $1.duration) }
+    }
+
+    /// How long `trimRange` plays at the clip's speed, before freeze frames.
+    private func playedDuration(of trimRange: CMTimeRange) -> CMTime {
         // Speed curve takes precedence when set: integrate (1 / curve(t)) over the trim range.
         if let speedCurve {
             let outputSeconds = SpeedCurveSampler.integratedDuration(
@@ -215,6 +236,10 @@ public struct VideoClip: Clip, Sendable {
         self.transformAnimation = nil
         self.opacity = nil
         self.opacityAnimation = nil
+        self.freezeFrames = []
+        self.blendMode = nil
+        self.region = nil
+        self.fitBackground = nil
     }
 
     internal init(
@@ -271,6 +296,10 @@ public struct VideoClip: Clip, Sendable {
         self.transformAnimation = transformAnimation
         self.opacity = opacity
         self.opacityAnimation = opacityAnimation
+        self.freezeFrames = []
+        self.blendMode = nil
+        self.region = nil
+        self.fitBackground = nil
     }
 
     // MARK: - Copy-with
@@ -496,6 +525,53 @@ public struct VideoClip: Clip, Sendable {
     /// ```
     public func opacity(_ base: Double, animation: Animation<Double>) -> VideoClip {
         with { $0.opacity = base; $0.opacityAnimation = animation }
+    }
+
+    /// Mixes the clip's colours with the layers below it, the clips and Tracks
+    /// declared before it that play at the same time, instead of drawing over them.
+    ///
+    /// ```swift
+    /// VideoClip(url: lightLeak).trimmed(to: 0...6).at(time: 0).blendMode(.screen)
+    /// ```
+    ///
+    /// See ``BlendMode``. Pass `nil` to go back to drawing over them. Added in 1.6.
+    public func blendMode(_ mode: BlendMode?) -> VideoClip {
+        with { $0.blendMode = mode }
+    }
+
+    /// Places the clip in `region`, a part of the frame, instead of the whole of it.
+    ///
+    /// ```swift
+    /// VideoClip(url: reaction).trimmed(to: 0...8).at(time: 0).placed(in: .rightHalf)
+    /// ```
+    ///
+    /// The clip fills the region as it would the frame, centred, and is cut off at its
+    /// edges. Its ``transform(_:)`` works inside the region. ``Split`` and ``Grid``
+    /// place clips side by side for you. Pass `nil` for the whole frame. Added in 1.6.
+    public func placed(in region: Region?) -> VideoClip {
+        with { $0.region = region }
+    }
+
+    /// Fits the clip into its frame, the video's or its ``Region``, instead of filling
+    /// it: the whole picture shows, and `background` is drawn in the bars its shape
+    /// leaves.
+    ///
+    /// ```swift
+    /// Video {
+    ///     VideoClip(url: portraitClip).fit(background: .blur())
+    /// }
+    /// .preset(.cinema)
+    /// ```
+    ///
+    /// See ``FitBackground``. ``fill()`` goes back to filling. Added in 1.6.
+    public func fit(background: FitBackground = .clear) -> VideoClip {
+        with { $0.fitBackground = background }
+    }
+
+    /// Fills the clip's frame, cropping what doesn't fit: the default, undoing
+    /// ``fit(background:)``. Added in 1.6.
+    public func fill() -> VideoClip {
+        with { $0.fitBackground = nil }
     }
 
     /// Append a ``Compositor`` to this clip. Compositors run after ``Filter``s, per

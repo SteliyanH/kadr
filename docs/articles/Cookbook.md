@@ -111,6 +111,35 @@ let video = Video {
 The rate must be between 0.25 and 4. For a speed that changes during the clip,
 pass a curve: `.speed(.curved(animation))`.
 
+### How do I ramp into slow motion?
+
+Use a preset. Each one is a ready-made curve:
+
+```swift
+let video = Video {
+    VideoClip(url: jump).trimmed(to: 0...6).speed(.hero(at: 3))      // slow around 3 s
+    VideoClip(url: spin).trimmed(to: 0...4).speed(.bullet(at: 2))    // fast, slow, fast
+    VideoClip(url: sprint).trimmed(to: 0...8).speed(.montage(over: 8))  // fast and slow in turn
+    VideoClip(url: wave).trimmed(to: 0...3).speed(.flashOut(from: 2))
+}
+```
+
+The times are seconds into the trimmed clip, before the ramp stretches it.
+`.flashIn()` is the opposite of `.flashOut`: it starts fast and settles.
+
+### How do I freeze a frame?
+
+```swift
+let video = Video {
+    VideoClip(url: jump)
+        .trimmed(to: 0...6)
+        .freeze(at: 3.2, for: 1.5)   // hold the frame 3.2 s in for 1.5 s
+}
+```
+
+The clip gets 1.5 seconds longer and its sound is silent while the frame is held.
+A time past the clip's end holds its last frame, which is how to end on a still.
+
 ### How do I play a clip backwards?
 
 ```swift
@@ -140,6 +169,28 @@ let video = Video {
 
 `fontSize` is in pixels of the exported video, so a size looks the same at
 every preview size.
+
+### How do I put a SwiftUI view or a chart in a video?
+
+Wrap it in a ``ViewClip``. It's drawn once per frame, and the ``ViewContext`` it's
+given says how far through the clip it is, so the view can move:
+
+```swift
+let video = Video {
+    ViewClip(duration: 3) { context in
+        Text("\(Int(context.progress * 100))%")
+            .font(.system(size: 160, weight: .bold).monospacedDigit())
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.black)
+            .foregroundStyle(.white)
+    }
+    VideoClip(url: clipURL)
+}
+```
+
+Drive the view from `context.time` or `context.progress`; SwiftUI's own animations
+don't run between frames. A Swift Charts `Chart` works the same way. To draw a view
+on top of the video instead, use ``ViewOverlay``.
 
 ### How do I add a logo or watermark?
 
@@ -175,6 +226,60 @@ let video = Video {
 ```
 
 <doc:MultiTrackComposition> covers layers and tracks.
+
+### How do I show two videos side by side?
+
+Put them in a ``Split``. Each one fills its half of the frame, cut off at the
+edge, and both play at once:
+
+```swift
+let video = Video {
+    Split(.horizontal) {
+        VideoClip(url: a).trimmed(to: 0...10)
+        VideoClip(url: b).trimmed(to: 0...10)
+    }
+    .spacing(0.01)
+}
+```
+
+`.vertical` stacks them, `.sizes(2, 1)` gives the first two thirds of the frame,
+and ``Grid`` lays out four or more in rows. To put one clip in any part of the
+frame, use ``VideoClip/placed(in:)`` with a ``Region``.
+
+### How do I show a video in a circle?
+
+Cut the clip to a shape with ``VideoClip/mask(_:feather:)``. Outside the shape
+the clip is transparent, so the layer below shows through:
+
+```swift
+let video = Video {
+    VideoClip(url: main)
+    VideoClip(url: inset)
+        .at(time: 0)
+        .mask(.circle)
+        .transform(Transform(center: .normalized(x: 0.96, y: 0.96), scale: 0.3, anchor: .bottomRight))
+}
+```
+
+The other shapes are `.ellipse`, `.rectangle` and
+`.roundedRectangle(cornerRadius:)`. A `feather:` softens the edge.
+
+### How do I add a light leak or a film-dust overlay?
+
+Put the overlay clip on a layer above and blend it with ``BlendMode/screen``.
+Screen keeps only what's lighter than black, so footage shot on black adds its
+light and nothing else:
+
+```swift
+let video = Video {
+    VideoClip(url: main).trimmed(to: 0...6)
+    VideoClip(url: lightLeak).trimmed(to: 0...6)
+        .at(time: 0)
+        .blendMode(.screen)
+}
+```
+
+Use ``BlendMode/multiply`` for the opposite, a dark texture on white.
 
 ### How do I remove a green screen?
 
@@ -218,6 +323,21 @@ which part of the frame to keep, use ``Video/crop(at:size:anchor:)``.
 
 ## Export
 
+### How do I show a portrait video in a landscape one without cropping it?
+
+Fit it with ``VideoClip/fit(background:)``. The whole picture shows, and the bars
+at its sides are filled with the clip itself, scaled up and blurred:
+
+```swift
+let video = Video {
+    VideoClip(url: clipURL).fit(background: .blur())
+}
+.preset(.cinema)
+```
+
+`.color(_:)` fills the bars with a colour instead, and `.clear` leaves them empty
+for the layers below. A fitted clip in a ``Region`` fits the region.
+
 ### How do I keep the file under a size limit?
 
 ```swift
@@ -229,6 +349,65 @@ let video = Video {
 
 kadr picks the bitrate from the video's duration. The result lands close to the
 target, but not exactly on it.
+
+### How do I make a GIF?
+
+```swift
+let gif = try await Video {
+    VideoClip(url: clipURL).trimmed(to: 0...4)
+}
+.preset(.custom(width: 480, height: 270, frameRate: 30, codec: .h264))
+.exportAnimatedImage(to: gifURL, frameRate: 15)
+```
+
+A GIF is the size of the preset, so keep it small. For full colour, pass
+`format: .png` for an animated PNG; `loopCount:` sets how many times it plays.
+
+### How do I export a title with a transparent background?
+
+```swift
+let title = try await Video {
+    ViewClip(duration: 3) { context in
+        Text("Chapter one")
+            .font(.system(size: 140, weight: .bold))
+            .foregroundStyle(.white)
+            .opacity(min(context.time / 0.5, 1))
+    }
+}
+.transparentBackground()
+.export(to: titleURL)                      // a .mov
+```
+
+The movie is HEVC with alpha: where nothing is drawn stays see-through, so it lays
+over other footage in Final Cut Pro, iMovie or another kadr video. Export it to a
+`.mov`. Draw overlays with ``ViewOverlay``: text, image and sticker overlays are
+drawn by Core Animation, which makes the frame opaque, so a transparent export
+refuses them.
+
+### How do I export just the sound?
+
+```swift
+let sound = try await Video {
+    VideoClip(url: clipURL)
+}
+.audio(url: soundURL)
+.exportAudio(to: soundURL)
+```
+
+The `.m4a` has everything you'd hear in the video, mixed, and is as long as the
+video.
+
+### How do I save the frames as images?
+
+```swift
+let stills = try await Video {
+    VideoClip(url: clipURL)
+}
+.exportFrames(to: framesFolder, format: .jpeg(quality: 0.8), frameRate: 1)
+```
+
+One JPEG a second, named `frame_00000.jpg`, `frame_00001.jpg` and so on. Leave out
+`frameRate` for every frame.
 
 ### How do I get a thumbnail?
 

@@ -61,12 +61,16 @@ let url = try await Video {
 - ``VideoClipMetadata``
 - ``ClipID``
 - ``Speed``
+- ``FreezeFrame``
 
 ### Multi-track Timeline
 
 - ``Track``
 - ``VideoClip/at(time:)-(CMTime)``
 - ``VideoClip/at(time:)-(TimeInterval)``
+- ``BlendMode``
+- ``Split``
+- ``Grid``
 - ``MultiInputCompositor``
 - ``Video/compositor(_:)-(MultiInputCompositor)``
 - ``Video/compositor(_:)-(([CIImage],CompositorContext)->CIImage)``
@@ -98,7 +102,17 @@ let url = try await Video {
 - ``Size``
 - ``Anchor``
 - ``Transform``
+- ``Region``
+- ``VideoClip/placed(in:)``
+- ``FitBackground``
+- ``VideoClip/fit(background:)``
 - ``LayerID``
+
+### SwiftUI Views
+
+- ``ViewClip``
+- ``ViewOverlay``
+- ``ViewContext``
 
 ### Overlays
 
@@ -124,6 +138,7 @@ let url = try await Video {
 - ``Animation``
 - ``Animatable``
 - ``TimingFunction``
+- ``KenBurns``
 
 ### Filters
 
@@ -140,6 +155,9 @@ let url = try await Video {
 - ``VideoClip/crop(at:size:anchor:)``
 - ``VideoClip/mask(_:)-(CIImage)``
 - ``VideoClip/mask(_:)-(PlatformImage)``
+- ``VideoClip/mask(_:feather:)``
+- ``MaskShape``
+- ``ShapeMaskEffect``
 - ``CropRegion``
 
 ### Custom Processing
@@ -165,6 +183,7 @@ let url = try await Video {
 
 ### Sugar
 
+- ``Slideshow``
 - ``BackgroundMusic``
 - ``TitleSequence``
 - ``Timecode``
@@ -176,6 +195,12 @@ let url = try await Video {
 - ``Preset``
 - ``ExportQuality``
 - ``Codec``
+- ``Video/exportAudio(to:)``
+- ``Video/exportAnimatedImage(to:format:frameRate:loopCount:)``
+- ``Video/exportFrames(to:format:frameRate:)``
+- ``Video/transparentBackground()``
+- ``AnimatedImageFormat``
+- ``ImageFormat``
 
 ### Platform Support
 

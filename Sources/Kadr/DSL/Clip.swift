@@ -46,6 +46,18 @@ public protocol Clip: Sendable {
 
     /// Optional clip-relative keyframe animation driving ``opacity``. Added in v0.8.
     var opacityAnimation: Animation<Double>? { get }
+
+    /// How the clip's colours mix with the layers below it. `nil` (the default) draws
+    /// it over them, as ``BlendMode/normal`` does. Added in 1.6.
+    var blendMode: BlendMode? { get }
+
+    /// The part of the frame the clip is placed in, or `nil` (the default) for the
+    /// whole frame. Added in 1.6.
+    var region: Region? { get }
+
+    /// What's drawn around the clip when it's fitted into its frame instead of filling
+    /// it, or `nil` (the default) to fill. Added in 1.6.
+    var fitBackground: FitBackground? { get }
 }
 
 public extension Clip {
@@ -72,6 +84,18 @@ public extension Clip {
 
     /// Default: nil. Media-clip types override with storage.
     var opacityAnimation: Animation<Double>? { nil }
+
+    /// Default: nil, drawn over the layers below. ``VideoClip``, ``ImageClip`` and
+    /// ``Track`` override it with storage.
+    var blendMode: BlendMode? { nil }
+
+    /// Default: nil, the whole frame. ``VideoClip``, ``ImageClip`` and ``Track``
+    /// override it with storage.
+    var region: Region? { nil }
+
+    /// Default: nil, filling the frame. ``VideoClip``, ``ImageClip`` and ``Track``
+    /// override it with storage.
+    var fitBackground: FitBackground? { nil }
 }
 
 extension Clip {
@@ -83,5 +107,7 @@ extension Clip {
             || transformAnimation != nil
             || opacity != nil
             || opacityAnimation != nil
+            || region != nil
+            || fitBackground != nil
     }
 }

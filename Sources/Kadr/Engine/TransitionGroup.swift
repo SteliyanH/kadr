@@ -50,6 +50,9 @@ struct TransitionGroup: Sendable {
     var effects: GroupEffects?
     /// A Track's opacity.
     var opacity: Double = 1
+    /// The region a Track is placed in, on the canvas from the top left: the group
+    /// draws inside it, over black, and leaves the rest of the frame clear. Added in 1.6.
+    var region: CGRect?
 
     /// From the first clip's start to the last one's end.
     var range: CMTimeRange {
@@ -63,10 +66,14 @@ struct TransitionGroup: Sendable {
 
     /// The group at `time` on a `renderSize` frame, from `placed`: each playing clip's
     /// frame placed on the canvas. `nil` outside the group, so lower layers show.
-    func draw(_ placed: [CMPersistentTrackID: CIImage], at time: CMTime, renderSize: CGSize) -> CIImage? {
+    /// For a `transparent` video the group draws over clear instead of black.
+    func draw(_ placed: [CMPersistentTrackID: CIImage], at time: CMTime, renderSize: CGSize, transparent: Bool = false) -> CIImage? {
         guard range.containsTime(time) else { return nil }
-        let canvas = CGRect(origin: .zero, size: canvasSize)
-        let black = CIImage(color: .black).cropped(to: canvas)
+        // Core Image's origin is the bottom left.
+        let canvas = region.map {
+            CGRect(x: $0.minX, y: canvasSize.height - $0.maxY, width: $0.width, height: $0.height)
+        } ?? CGRect(origin: .zero, size: canvasSize)
+        let black = CIImage(color: transparent ? .clear : .black).cropped(to: canvas)
         func backed(_ trackID: CMPersistentTrackID) -> CIImage {
             placed[trackID].map { $0.composited(over: black) } ?? black
         }
@@ -82,6 +89,9 @@ struct TransitionGroup: Sendable {
         // The pre-render was an opaque file, so what the effects leave clear is black.
         if let effects {
             frame = effects.apply(to: frame, at: time, renderSize: canvasSize).composited(over: black)
+        }
+        if region != nil {
+            frame = frame.cropped(to: canvas)
         }
         if opacity < 1 {
             frame = Self.faded(frame, Float(opacity))
@@ -113,9 +123,14 @@ extension TransitionGroup.Join {
         let progress = min(1, max(0, elapsed.seconds / range.duration.seconds))
         switch kind {
         case .dissolve:
-            // Both opacity ramps, with the outgoing clip on top.
-            let below = TransitionGroup.faded(incoming, Float(progress)).composited(over: black)
-            return TransitionGroup.faded(outgoing, Float(1 - progress)).composited(over: below)
+            // A linear mix of the two. Before 1.6 both were faded and stacked, and the
+            // frame dipped to three quarters of its brightness halfway through.
+            return outgoing
+                .applyingFilter("CIDissolveTransition", parameters: [
+                    kCIInputTargetImageKey: incoming, kCIInputTimeKey: progress,
+                ])
+                .cropped(to: canvas)
+                .composited(over: black)
         case .fade:
             // Through black: the outgoing clip fades out over the first half, the
             // incoming one in over the second.

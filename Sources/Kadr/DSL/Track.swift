@@ -35,30 +35,45 @@ public struct Track: Clip, Sendable {
 
     /// The clips belonging to this track, in declaration order. Iterate to inspect the
     /// track's internal sub-timeline.
-    public let clips: [any Clip]
+    public internal(set) var clips: [any Clip]
 
     /// Composition time at which this track starts. Always non-`nil` for `Track`
     /// (defaults to `.zero` from the parameter-less init); the protocol type is
     /// `CMTime?` because the broader ``Clip/startTime`` requirement allows `nil`
     /// (`Transition` and unanchored regular clips).
-    public let startTime: CMTime?
+    public internal(set) var startTime: CMTime?
 
     /// Optional human-readable label for the track. Surfaced through ``Video/clips``
     /// for downstream tooling — kadr-ui's `TimelineView` uses it for lane labels in
     /// place of auto-generated "Track 1" / "Track 2" captions. `nil` by default.
     /// Added in v0.7.
-    public let name: String?
+    public internal(set) var name: String?
 
     /// Multiplier applied to every inner clip's opacity at render time. `1.0`
     /// (default) is fully opaque. Set via ``opacity(_:)``. Inner clip's own opacity
     /// (set via per-clip `.opacity(_:)`) is multiplied by this factor — a clip at
     /// `.opacity(0.8)` inside a track at `.opacity(0.5)` renders at effective
     /// opacity `0.4`. Added in v0.10.
-    public let opacityFactor: Double
+    public internal(set) var opacityFactor: Double
 
     /// Effects applied to the Track's clips composited together, on the video's
     /// frame, in the order they were added. Set via ``effect(_:)``. Added in 1.5.
-    public let effects: [any VideoEffect]
+    public internal(set) var effects: [any VideoEffect]
+
+    /// How the Track's clips mix with the layers below the Track, or `nil` to draw
+    /// them over. A clip inside with its own ``Clip/blendMode`` keeps it. Set via
+    /// ``blendMode(_:)``. Added in 1.6.
+    public internal(set) var blendMode: BlendMode?
+
+    /// The part of the frame the Track's clips are placed in, or `nil` for the whole
+    /// frame. A clip inside with its own ``Clip/region`` keeps it. Set via
+    /// ``placed(in:)``. Added in 1.6.
+    public internal(set) var region: Region?
+
+    /// What's drawn around the Track's clips when they're fitted into their frame, or
+    /// `nil` to fill it. A clip inside with its own ``Clip/fitBackground`` keeps it.
+    /// Set via ``fit(background:)``. Added in 1.6.
+    public internal(set) var fitBackground: FitBackground?
 
     /// Build a track that starts at composition time `.zero` (composition's t=0).
     public init(name: String? = nil, @VideoBuilder _ content: () -> [any Clip]) {
@@ -67,6 +82,9 @@ public struct Track: Clip, Sendable {
         self.name = name
         self.opacityFactor = 1.0
         self.effects = []
+        self.blendMode = nil
+        self.region = nil
+        self.fitBackground = nil
     }
 
     /// Build a track anchored at a `CMTime` start position.
@@ -76,6 +94,9 @@ public struct Track: Clip, Sendable {
         self.name = name
         self.opacityFactor = 1.0
         self.effects = []
+        self.blendMode = nil
+        self.region = nil
+        self.fitBackground = nil
     }
 
     /// Build a track anchored at a `TimeInterval` start position. Convenience overload.
@@ -83,19 +104,17 @@ public struct Track: Clip, Sendable {
         self.init(at: CMTime(seconds: time, preferredTimescale: 600), name: name, content)
     }
 
-    /// Internal init used by modifiers to rebuild the track with mutated fields.
-    internal init(clips: [any Clip], startTime: CMTime?, name: String?, opacityFactor: Double, effects: [any VideoEffect]) {
-        self.clips = clips
-        self.startTime = startTime
-        self.name = name
-        self.opacityFactor = opacityFactor
-        self.effects = effects
+    /// A copy with `mutate` applied, for the modifiers.
+    internal func with(_ mutate: (inout Track) -> Void) -> Track {
+        var copy = self
+        mutate(&copy)
+        return copy
     }
 
     /// Adds a ``VideoEffect`` to the Track. It draws on the Track's clips composited
     /// together, on the video's frame, as they play. Added in 1.5.
     public func effect(_ effect: any VideoEffect) -> Track {
-        Track(clips: clips, startTime: startTime, name: name, opacityFactor: opacityFactor, effects: effects + [effect])
+        with { $0.effects.append(effect) }
     }
 
     /// Apply a per-track opacity factor in `0...1`. Multiplies every inner clip's
@@ -115,7 +134,46 @@ public struct Track: Clip, Sendable {
     /// Composes with per-clip `.opacity(_:)`: a clip at `.opacity(0.8)` inside this
     /// track at `.opacity(0.5)` renders at effective opacity `0.4`. Added in v0.10.
     public func opacity(_ factor: Double) -> Track {
-        Track(clips: clips, startTime: startTime, name: name, opacityFactor: factor, effects: effects)
+        with { $0.opacityFactor = factor }
+    }
+
+    /// Mixes the Track's clips with the layers below it instead of drawing them over.
+    ///
+    /// ```swift
+    /// Track(at: 0) {
+    ///     VideoClip(url: dustA).trimmed(to: 0...4)
+    ///     VideoClip(url: dustB).trimmed(to: 0...4)
+    /// }
+    /// .blendMode(.screen)
+    /// ```
+    ///
+    /// The mode applies to each clip inside that has none of its own. See
+    /// ``BlendMode``. Added in 1.6.
+    public func blendMode(_ mode: BlendMode?) -> Track {
+        with { $0.blendMode = mode }
+    }
+
+    /// Places the Track's clips in `region`, a part of the frame, instead of the whole
+    /// of it.
+    ///
+    /// ```swift
+    /// Track(at: 0) {
+    ///     VideoClip(url: guestA).trimmed(to: 0...4)
+    ///     VideoClip(url: guestB).trimmed(to: 0...4)
+    /// }
+    /// .placed(in: .rightHalf)
+    /// ```
+    ///
+    /// Each clip inside that has no region of its own fills the region and is cut off
+    /// at its edges. See ``Region``. Added in 1.6.
+    public func placed(in region: Region?) -> Track {
+        with { $0.region = region }
+    }
+
+    /// Fits each clip inside that doesn't say otherwise into its frame instead of
+    /// filling it, with `background` in the bars. See ``FitBackground``. Added in 1.6.
+    public func fit(background: FitBackground = .clear) -> Track {
+        with { $0.fitBackground = background }
     }
 
     /// How long the track plays, in track-relative time: its clips one after

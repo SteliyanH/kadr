@@ -2,7 +2,7 @@
 
 > kadr is a declarative Swift library for composing, transforming and exporting video on Apple platforms (iOS 17, macOS 14, tvOS 17, visionOS 1). A result-builder DSL (`Video { … }`) describes the timeline, `async`/`await` runs the export, and nothing underneath it but AVFoundation. It needs Xcode 26 (Swift 6.2) and has no third-party dependencies.
 
-Install with Swift Package Manager: `.package(url: "https://github.com/SteliyanH/kadr.git", from: "1.5.0")`, product `Kadr`. kadr follows semantic versioning: nothing public breaks within 1.x.
+Install with Swift Package Manager: `.package(url: "https://github.com/SteliyanH/kadr.git", from: "1.6.0")`, product `Kadr`. kadr follows semantic versioning: nothing public breaks within 1.x.
 
 A complete program:
 
@@ -140,7 +140,7 @@ Add kadr to your `Package.swift`:
 <!-- readme-snippets: skip -->
 ```swift
 dependencies: [
-    .package(url: "https://github.com/SteliyanH/kadr.git", from: "1.5.0")
+    .package(url: "https://github.com/SteliyanH/kadr.git", from: "1.6.0")
 ]
 ```
 
@@ -281,6 +281,30 @@ let url = try await Video {
 .export(to: outputURL)
 ```
 
+### A SwiftUI view, frame by frame
+
+```swift
+let url = try await Video {
+    ViewClip(duration: 4) { context in
+        VStack(spacing: 24) {
+            Text("\(Int(context.progress * 12_480)) downloads")
+                .font(.system(size: 96, weight: .heavy).monospacedDigit())
+            ProgressView(value: context.progress)
+                .frame(width: 800)
+        }
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.indigo)
+    }
+    VideoClip(url: droneURL).trimmed(to: 0...5)
+}
+.preset(.cinema)
+.export(to: outputURL)
+```
+
+`ViewClip` draws any SwiftUI view once per frame, from a context with the time and
+progress; `ViewOverlay` does the same on top of the video. Swift Charts work too.
+
 ## Why kadr?
 
 FFmpegKit retired in January 2025. Pixel SDK sunset in February 2025. AVFoundation is powerful but verbose. The Swift video ecosystem needs a modern, native, declarative library.
@@ -374,6 +398,8 @@ cannot drift out of date here either.
 **Composition**
 - Result-builder DSL over `Video`, `Track`, `VideoClip`, `ImageClip` and `TitleSequence`, `async`/`await` throughout, no third-party dependencies.
 - Multi-track timelines with named lanes and per-track opacity; time-anchored audio tracks.
+- `Split` and `Grid` for clips side by side or in a grid, `placed(in:)` for any part of the frame, `fit(background: .blur())` for a portrait clip in a landscape frame, shape masks, and blend modes from screen to luminosity.
+- `ViewClip` and `ViewOverlay` draw any SwiftUI view into the video, frame by frame, driven by a time and progress context: charts, counters, title cards.
 - `KadrVideoCompositor` for custom per-frame compositing, and `makePlayerItem()` so a composition previews before it exports.
 
 **Transform and animation**
@@ -400,6 +426,7 @@ cannot drift out of date here either.
 - `Caption` value type and `Video.captions(_:)` bake cues as an `AVMetadataItem` group at export. File parsing for SRT, VTT, iTT, ASS and SSA lives in [`kadr-captions`](https://github.com/SteliyanH/kadr-captions); the core stays a bridge.
 
 **Export**
+- MP4 in H.264 or HEVC, a sound-only `.m4a` (`exportAudio(to:)`), a GIF or animated PNG (`exportAnimatedImage(to:)`), or a PNG, JPEG or HEIC per frame (`exportFrames(to:)`), or HEVC with alpha in a `.mov` (`transparentBackground()`). `ExportQuality.fileSize(bytes:)` aims for a file size.
 - `ThumbnailGenerator` reuses one `AVAssetImageGenerator` across many frame requests, with a batch `AsyncThrowingStream` for filmstrips and cooperative `cancel()`.
 - `CancellationToken` backed by real synchronisation, not an unchecked claim.
 
@@ -494,7 +521,7 @@ In Xcode, choose **File › Add Package Dependencies…** and enter
 <!-- readme-snippets: skip -->
 ```swift
 dependencies: [
-    .package(url: "https://github.com/SteliyanH/kadr.git", from: "1.5.0")
+    .package(url: "https://github.com/SteliyanH/kadr.git", from: "1.6.0")
 ]
 ```
 
@@ -722,6 +749,35 @@ let video = Video {
 The rate must be between 0.25 and 4. For a speed that changes during the clip,
 pass a curve: `.speed(.curved(animation))`.
 
+### How do I ramp into slow motion?
+
+Use a preset. Each one is a ready-made curve:
+
+```swift
+let video = Video {
+    VideoClip(url: jump).trimmed(to: 0...6).speed(.hero(at: 3))      // slow around 3 s
+    VideoClip(url: spin).trimmed(to: 0...4).speed(.bullet(at: 2))    // fast, slow, fast
+    VideoClip(url: sprint).trimmed(to: 0...8).speed(.montage(over: 8))  // fast and slow in turn
+    VideoClip(url: wave).trimmed(to: 0...3).speed(.flashOut(from: 2))
+}
+```
+
+The times are seconds into the trimmed clip, before the ramp stretches it.
+`.flashIn()` is the opposite of `.flashOut`: it starts fast and settles.
+
+### How do I freeze a frame?
+
+```swift
+let video = Video {
+    VideoClip(url: jump)
+        .trimmed(to: 0...6)
+        .freeze(at: 3.2, for: 1.5)   // hold the frame 3.2 s in for 1.5 s
+}
+```
+
+The clip gets 1.5 seconds longer and its sound is silent while the frame is held.
+A time past the clip's end holds its last frame, which is how to end on a still.
+
 ### How do I play a clip backwards?
 
 ```swift
@@ -751,6 +807,28 @@ let video = Video {
 
 `fontSize` is in pixels of the exported video, so a size looks the same at
 every preview size.
+
+### How do I put a SwiftUI view or a chart in a video?
+
+Wrap it in a ``ViewClip``. It's drawn once per frame, and the ``ViewContext`` it's
+given says how far through the clip it is, so the view can move:
+
+```swift
+let video = Video {
+    ViewClip(duration: 3) { context in
+        Text("\(Int(context.progress * 100))%")
+            .font(.system(size: 160, weight: .bold).monospacedDigit())
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.black)
+            .foregroundStyle(.white)
+    }
+    VideoClip(url: clipURL)
+}
+```
+
+Drive the view from `context.time` or `context.progress`; SwiftUI's own animations
+don't run between frames. A Swift Charts `Chart` works the same way. To draw a view
+on top of the video instead, use ``ViewOverlay``.
 
 ### How do I add a logo or watermark?
 
@@ -786,6 +864,60 @@ let video = Video {
 ```
 
 <doc:MultiTrackComposition> covers layers and tracks.
+
+### How do I show two videos side by side?
+
+Put them in a ``Split``. Each one fills its half of the frame, cut off at the
+edge, and both play at once:
+
+```swift
+let video = Video {
+    Split(.horizontal) {
+        VideoClip(url: a).trimmed(to: 0...10)
+        VideoClip(url: b).trimmed(to: 0...10)
+    }
+    .spacing(0.01)
+}
+```
+
+`.vertical` stacks them, `.sizes(2, 1)` gives the first two thirds of the frame,
+and ``Grid`` lays out four or more in rows. To put one clip in any part of the
+frame, use ``VideoClip/placed(in:)`` with a ``Region``.
+
+### How do I show a video in a circle?
+
+Cut the clip to a shape with ``VideoClip/mask(_:feather:)``. Outside the shape
+the clip is transparent, so the layer below shows through:
+
+```swift
+let video = Video {
+    VideoClip(url: main)
+    VideoClip(url: inset)
+        .at(time: 0)
+        .mask(.circle)
+        .transform(Transform(center: .normalized(x: 0.96, y: 0.96), scale: 0.3, anchor: .bottomRight))
+}
+```
+
+The other shapes are `.ellipse`, `.rectangle` and
+`.roundedRectangle(cornerRadius:)`. A `feather:` softens the edge.
+
+### How do I add a light leak or a film-dust overlay?
+
+Put the overlay clip on a layer above and blend it with ``BlendMode/screen``.
+Screen keeps only what's lighter than black, so footage shot on black adds its
+light and nothing else:
+
+```swift
+let video = Video {
+    VideoClip(url: main).trimmed(to: 0...6)
+    VideoClip(url: lightLeak).trimmed(to: 0...6)
+        .at(time: 0)
+        .blendMode(.screen)
+}
+```
+
+Use ``BlendMode/multiply`` for the opposite, a dark texture on white.
 
 ### How do I remove a green screen?
 
@@ -829,6 +961,21 @@ which part of the frame to keep, use ``Video/crop(at:size:anchor:)``.
 
 ## Export
 
+### How do I show a portrait video in a landscape one without cropping it?
+
+Fit it with ``VideoClip/fit(background:)``. The whole picture shows, and the bars
+at its sides are filled with the clip itself, scaled up and blurred:
+
+```swift
+let video = Video {
+    VideoClip(url: clipURL).fit(background: .blur())
+}
+.preset(.cinema)
+```
+
+`.color(_:)` fills the bars with a colour instead, and `.clear` leaves them empty
+for the layers below. A fitted clip in a ``Region`` fits the region.
+
 ### How do I keep the file under a size limit?
 
 ```swift
@@ -840,6 +987,65 @@ let video = Video {
 
 kadr picks the bitrate from the video's duration. The result lands close to the
 target, but not exactly on it.
+
+### How do I make a GIF?
+
+```swift
+let gif = try await Video {
+    VideoClip(url: clipURL).trimmed(to: 0...4)
+}
+.preset(.custom(width: 480, height: 270, frameRate: 30, codec: .h264))
+.exportAnimatedImage(to: gifURL, frameRate: 15)
+```
+
+A GIF is the size of the preset, so keep it small. For full colour, pass
+`format: .png` for an animated PNG; `loopCount:` sets how many times it plays.
+
+### How do I export a title with a transparent background?
+
+```swift
+let title = try await Video {
+    ViewClip(duration: 3) { context in
+        Text("Chapter one")
+            .font(.system(size: 140, weight: .bold))
+            .foregroundStyle(.white)
+            .opacity(min(context.time / 0.5, 1))
+    }
+}
+.transparentBackground()
+.export(to: titleURL)                      // a .mov
+```
+
+The movie is HEVC with alpha: where nothing is drawn stays see-through, so it lays
+over other footage in Final Cut Pro, iMovie or another kadr video. Export it to a
+`.mov`. Draw overlays with ``ViewOverlay``: text, image and sticker overlays are
+drawn by Core Animation, which makes the frame opaque, so a transparent export
+refuses them.
+
+### How do I export just the sound?
+
+```swift
+let sound = try await Video {
+    VideoClip(url: clipURL)
+}
+.audio(url: soundURL)
+.exportAudio(to: soundURL)
+```
+
+The `.m4a` has everything you'd hear in the video, mixed, and is as long as the
+video.
+
+### How do I save the frames as images?
+
+```swift
+let stills = try await Video {
+    VideoClip(url: clipURL)
+}
+.exportFrames(to: framesFolder, format: .jpeg(quality: 0.8), frameRate: 1)
+```
+
+One JPEG a second, named `frame_00000.jpg`, `frame_00001.jpg` and so on. Leave out
+`frameRate` for every frame.
 
 ### How do I get a thumbnail?
 
@@ -1589,6 +1795,79 @@ for `at(time:)` when it is a single element. Using `at(time:)` on each clip of a
 sequence works, but it makes every duration a hand-computed offset — and the
 arithmetic breaks the moment one clip's length changes.
 
+## Splitting the frame
+
+A clip normally fills the whole frame. ``VideoClip/placed(in:)`` gives it a
+``Region`` of the frame instead, in fractions from the top left. It fills the
+region the same way, centred, and is cut off at the region's edges. Its
+``Transform`` then works inside the region, so `.center` is the region's centre:
+
+```swift
+let video = Video {
+    VideoClip(url: main).trimmed(to: 0...10)
+    VideoClip(url: inset).trimmed(to: 0...10)
+        .at(time: 0)
+        .placed(in: Region(x: 0.6, y: 0.05, width: 0.35, height: 0.35))
+}
+```
+
+``Split`` and ``Grid`` do the arithmetic for clips that share the frame. Each clip
+in the block becomes a ``Track`` placed in its part, so a pane can be a `Track` of
+its own with clips one after another and transitions between them:
+
+```swift
+let video = Video {
+    Grid(columns: 2) {
+        VideoClip(url: a).trimmed(to: 0...6)
+        VideoClip(url: b).trimmed(to: 0...6)
+        Track {
+            VideoClip(url: jump).trimmed(to: 0...3)
+            Transition.dissolve(duration: 0.5)
+            VideoClip(url: spin).trimmed(to: 0...3)
+        }
+        VideoClip(url: wave).trimmed(to: 0...6)
+    }
+    .spacing(0.02)
+}
+```
+
+The gap left by `.spacing(_:)` is a fraction of the frame's shorter side, so it's
+as wide across as it is down; what's below shows through it.
+
+A clip fills its frame or region by default, cropping what doesn't fit.
+``VideoClip/fit(background:)`` fits it instead, so all of it shows, and draws a
+``FitBackground`` in the bars: a colour, or the clip itself blurred. On a `Track`
+it applies to each clip inside. A clip's effects,
+such as a ``MaskShape``, see the region as their frame. kadr's compositor does the
+cutting, so a video with a region is drawn by it.
+
+## Shapes and blending
+
+A layer doesn't have to cover what's below it. ``VideoClip/mask(_:feather:)`` cuts
+a clip to a ``MaskShape``, and ``VideoClip/blendMode(_:)`` mixes its colours with
+the layers below instead of drawing over them:
+
+```swift
+let video = Video {
+    VideoClip(url: main).trimmed(to: 0...10)
+    VideoClip(url: inset).trimmed(to: 0...10)
+        .at(time: 0)
+        .mask(.roundedRectangle(cornerRadius: 0.1))
+        .transform(Transform(center: .topRight, scale: 0.35, anchor: .topRight))
+    VideoClip(url: lightLeak).trimmed(to: 0...10)
+        .at(time: 0)
+        .blendMode(.screen)
+}
+```
+
+The shape is fitted to the part of the clip that's on screen before its
+``Transform``, so it keeps its shape at any scale. A ``Track`` takes a blend mode
+too, for each clip inside that has none of its own.
+
+Blending is done by kadr's compositor, so a video with a blend mode is drawn by it.
+A ``MultiInputCompositor`` set with ``Video/compositor(_:)-(MultiInputCompositor)``
+replaces kadr's blending and ignores the modes.
+
 ## What multi-track costs
 
 A composition with any clip carrying an explicit start time, a `Track`, or a
@@ -1610,6 +1889,11 @@ instead of *Track 2*.
 
 - ``Track``
 - ``Transform``
+- ``Region``
+- ``Split``
+- ``Grid``
+- ``MaskShape``
+- ``BlendMode``
 - ``Clip/startTime``
 - <doc:CustomCompositors>
 
@@ -1632,14 +1916,12 @@ one-line snippet.
 
 ## The minimum
 
-``ImageClip`` takes an image and a duration. Anything in a ``Video`` builder
-chains in declaration order.
+``Slideshow`` takes a list of images and how often to change them. In a ``Video``
+builder it stands for one ``ImageClip`` per image:
 
 ```swift
 let slideshow = Video {
-    ImageClip(first, duration: 3.0)
-    ImageClip(second, duration: 3.0)
-    ImageClip(third, duration: 3.0)
+    Slideshow([first, second, third], every: 3.0)
 }
 .preset(.reelsAndShorts)
 
@@ -1649,17 +1931,37 @@ let file = try await slideshow.export(to: outputURL)
 If you have no images to hand, ``SampleMedia`` generates them:
 
 ```swift
+let images = (0..<4).map { SampleMedia.image(index: $0) }
 let video = Video {
-    for index in 0..<4 {
-        ImageClip(SampleMedia.image(index: index), duration: 2.0)
-    }
+    Slideshow(images, every: 2.0)
 }
 ```
 
+A slideshow is not a clip of its own: the builder puts its clips into the timeline
+where you wrote it, so a title or a video clip before or after it chains on as usual.
+When you need a different length or setting per image, write the ``ImageClip``s
+out instead; a slideshow is the same as writing them one per line.
+
 ## Making the cuts soft
 
-A hard cut between two stills reads as a glitch rather than an edit. Place a
-``Transition`` between clips — it is a clip in the builder, not a modifier on one:
+A hard cut between two stills reads as a glitch rather than an edit. Give the
+slideshow a ``Transition`` to place between each pair of images:
+
+```swift
+let video = Video {
+    Slideshow(images, every: 3.0)
+        .transition(.dissolve(duration: 0.5))
+}
+```
+
+A dissolve overlaps the images it joins, so the slideshow lengthens each image by
+the dissolve. The images still change every 3 seconds, and the slideshow lasts
+`images.count × 3 + 0.5` seconds. A fade goes to black and back without
+overlapping, so it lengthens nothing. Keep the transition no longer than the
+interval.
+
+Between clips you write yourself, a transition is a clip in the builder, not a
+modifier:
 
 ```swift
 let video = Video {
@@ -1671,32 +1973,47 @@ let video = Video {
 
 A transition cannot start or end a composition, and two cannot sit adjacent —
 both throw ``KadrError/invalidTransition(_:)`` with an explanation rather than
-failing at export time.
-
-Note that a transition *overlaps* the clips it joins, so the finished video is
-shorter than the sum of the durations. Budget for it when the total length
-matters.
+failing at export time. Since it overlaps the clips it joins, the finished video
+is shorter than the sum of the durations.
 
 ## Making the stills move
 
-The other half of a watchable slideshow is motion. A slow push or drift — the Ken
-Burns effect — is a ``Transform`` animated across the clip's lifetime:
+The other half of a watchable slideshow is motion: a slow push or drift, the Ken
+Burns effect. ``Slideshow/kenBurns(by:)`` gives every image one, alternating a
+push in with a pull back so the sequence does not fall into one repeated motion:
+
+```swift
+let video = Video {
+    Slideshow(images, every: 3.0)
+        .transition(.dissolve(duration: 0.5))
+        .kenBurns()
+}
+```
+
+On a single image, ``ImageClip/kenBurns(_:timing:)`` takes a ``KenBurns`` move:
+
+```swift
+ImageClip(photo, duration: 3.0).kenBurns()                    // push in 12%
+ImageClip(photo, duration: 3.0).kenBurns(.zoomOut(by: 0.08))  // pull back 8%
+ImageClip(photo, duration: 3.0).kenBurns(.drift(.left))       // slide across
+```
+
+The move is timed to the clip's duration, so set the duration first. Keep the
+range small. A 12% push over three seconds reads as intent; 50% reads as a zoom,
+and on a still image that mostly reveals compression artefacts.
+
+A move is a ``Transform`` animated across the clip's lifetime, and you can write
+one by hand when the presets don't fit:
 
 ```swift
 let push = Animation<Transform>.keyframes([
     .at(0.0, value: Transform(scale: 1.0)),
-    .at(3.0, value: Transform(scale: 1.12)),
+    .at(3.0, value: Transform(center: .normalized(x: 0.55, y: 0.45), scale: 1.12)),
 ])
 
 let clip = ImageClip(photo, duration: 3.0)
     .transform(Transform(scale: 1.0), animation: push)
 ```
-
-Keep the range small. A 12% push over three seconds reads as intent; 50% reads as
-a zoom, and on a still image that mostly reveals compression artefacts.
-
-Alternate the direction between slides — push on one, pull on the next — or the
-whole sequence acquires a rhythm that draws attention to the technique.
 
 See <doc:KeyframeAnimation> for what else can be driven this way.
 
@@ -1731,6 +2048,8 @@ is the most common way an otherwise finished slideshow feels unfinished.
 
 ## See Also
 
+- ``Slideshow``
+- ``KenBurns``
 - ``ImageClip``
 - ``TitleSequence``
 - ``Transition``

@@ -83,16 +83,37 @@ func doccSnippet_Cookbook_7() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:116
+// Kadr.docc/Cookbook.md:118
 func doccSnippet_Cookbook_8() async throws {
+    let video = Video {
+        VideoClip(url: jump).trimmed(to: 0...6).speed(.hero(at: 3))      // slow around 3 s
+        VideoClip(url: spin).trimmed(to: 0...4).speed(.bullet(at: 2))    // fast, slow, fast
+        VideoClip(url: sprint).trimmed(to: 0...8).speed(.montage(over: 8))  // fast and slow in turn
+        VideoClip(url: wave).trimmed(to: 0...3).speed(.flashOut(from: 2))
+    }
+    _ = video
+}
+
+// Kadr.docc/Cookbook.md:132
+func doccSnippet_Cookbook_9() async throws {
+    let video = Video {
+        VideoClip(url: jump)
+            .trimmed(to: 0...6)
+            .freeze(at: 3.2, for: 1.5)   // hold the frame 3.2 s in for 1.5 s
+    }
+    _ = video
+}
+
+// Kadr.docc/Cookbook.md:145
+func doccSnippet_Cookbook_10() async throws {
     let video = Video {
         VideoClip(url: clipURL).trimmed(to: 0...3).reversed()
     }
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:129
-func doccSnippet_Cookbook_9() async throws {
+// Kadr.docc/Cookbook.md:158
+func doccSnippet_Cookbook_11() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }
@@ -105,8 +126,23 @@ func doccSnippet_Cookbook_9() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:146
-func doccSnippet_Cookbook_10() async throws {
+// Kadr.docc/Cookbook.md:178
+func doccSnippet_Cookbook_12() async throws {
+    let video = Video {
+        ViewClip(duration: 3) { context in
+            Text("\(Int(context.progress * 100))%")
+                .font(.system(size: 160, weight: .bold).monospacedDigit())
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.black)
+                .foregroundStyle(.white)
+        }
+        VideoClip(url: clipURL)
+    }
+    _ = video
+}
+
+// Kadr.docc/Cookbook.md:197
+func doccSnippet_Cookbook_13() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }
@@ -121,8 +157,8 @@ func doccSnippet_Cookbook_10() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:168
-func doccSnippet_Cookbook_11() async throws {
+// Kadr.docc/Cookbook.md:219
+func doccSnippet_Cookbook_14() async throws {
     let video = Video {
         VideoClip(url: main)
         VideoClip(url: inset)
@@ -132,8 +168,43 @@ func doccSnippet_Cookbook_11() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:181
-func doccSnippet_Cookbook_12() async throws {
+// Kadr.docc/Cookbook.md:235
+func doccSnippet_Cookbook_15() async throws {
+    let video = Video {
+        Split(.horizontal) {
+            VideoClip(url: a).trimmed(to: 0...10)
+            VideoClip(url: b).trimmed(to: 0...10)
+        }
+        .spacing(0.01)
+    }
+    _ = video
+}
+
+// Kadr.docc/Cookbook.md:254
+func doccSnippet_Cookbook_16() async throws {
+    let video = Video {
+        VideoClip(url: main)
+        VideoClip(url: inset)
+            .at(time: 0)
+            .mask(.circle)
+            .transform(Transform(center: .normalized(x: 0.96, y: 0.96), scale: 0.3, anchor: .bottomRight))
+    }
+    _ = video
+}
+
+// Kadr.docc/Cookbook.md:273
+func doccSnippet_Cookbook_17() async throws {
+    let video = Video {
+        VideoClip(url: main).trimmed(to: 0...6)
+        VideoClip(url: lightLeak).trimmed(to: 0...6)
+            .at(time: 0)
+            .blendMode(.screen)
+    }
+    _ = video
+}
+
+// Kadr.docc/Cookbook.md:286
+func doccSnippet_Cookbook_18() async throws {
     let video = Video {
         ImageClip(photo, duration: 5)                   // what shows through
         VideoClip(url: clipURL)                         // filmed on green
@@ -143,8 +214,8 @@ func doccSnippet_Cookbook_12() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:194
-func doccSnippet_Cookbook_13() async throws {
+// Kadr.docc/Cookbook.md:299
+func doccSnippet_Cookbook_19() async throws {
     let grade = try LUT(url: lutURL)                              // a .cube file
 
     let video = Video {
@@ -156,8 +227,8 @@ func doccSnippet_Cookbook_13() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:209
-func doccSnippet_Cookbook_14() async throws {
+// Kadr.docc/Cookbook.md:314
+func doccSnippet_Cookbook_20() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }
@@ -165,8 +236,17 @@ func doccSnippet_Cookbook_14() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:223
-func doccSnippet_Cookbook_15() async throws {
+// Kadr.docc/Cookbook.md:331
+func doccSnippet_Cookbook_21() async throws {
+    let video = Video {
+        VideoClip(url: clipURL).fit(background: .blur())
+    }
+    .preset(.cinema)
+    _ = video
+}
+
+// Kadr.docc/Cookbook.md:343
+func doccSnippet_Cookbook_22() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }
@@ -174,8 +254,52 @@ func doccSnippet_Cookbook_15() async throws {
     _ = video
 }
 
-// Kadr.docc/Cookbook.md:235
-func doccSnippet_Cookbook_16() async throws {
+// Kadr.docc/Cookbook.md:355
+func doccSnippet_Cookbook_23() async throws {
+    let gif = try await Video {
+        VideoClip(url: clipURL).trimmed(to: 0...4)
+    }
+    .preset(.custom(width: 480, height: 270, frameRate: 30, codec: .h264))
+    .exportAnimatedImage(to: gifURL, frameRate: 15)
+    _ = gif
+}
+
+// Kadr.docc/Cookbook.md:368
+func doccSnippet_Cookbook_24() async throws {
+    let title = try await Video {
+        ViewClip(duration: 3) { context in
+            Text("Chapter one")
+                .font(.system(size: 140, weight: .bold))
+                .foregroundStyle(.white)
+                .opacity(min(context.time / 0.5, 1))
+        }
+    }
+    .transparentBackground()
+    .export(to: titleURL)                      // a .mov
+    _ = title
+}
+
+// Kadr.docc/Cookbook.md:389
+func doccSnippet_Cookbook_25() async throws {
+    let sound = try await Video {
+        VideoClip(url: clipURL)
+    }
+    .audio(url: soundURL)
+    .exportAudio(to: soundURL)
+    _ = sound
+}
+
+// Kadr.docc/Cookbook.md:402
+func doccSnippet_Cookbook_26() async throws {
+    let stills = try await Video {
+        VideoClip(url: clipURL)
+    }
+    .exportFrames(to: framesFolder, format: .jpeg(quality: 0.8), frameRate: 1)
+    _ = stills
+}
+
+// Kadr.docc/Cookbook.md:414
+func doccSnippet_Cookbook_27() async throws {
     let cover = try await Video {
         VideoClip(url: clipURL)
     }
@@ -183,8 +307,8 @@ func doccSnippet_Cookbook_16() async throws {
     _ = cover
 }
 
-// Kadr.docc/Cookbook.md:244
-func doccSnippet_Cookbook_17() async throws {
+// Kadr.docc/Cookbook.md:423
+func doccSnippet_Cookbook_28() async throws {
     let video = Video {
         VideoClip(url: clipURL)
     }
@@ -494,12 +618,54 @@ func doccSnippet_MultiTrackComposition_2() async throws {
     _ = video
 }
 
+// Kadr.docc/MultiTrackComposition.md:61
+func doccSnippet_MultiTrackComposition_3() async throws {
+    let video = Video {
+        VideoClip(url: main).trimmed(to: 0...10)
+        VideoClip(url: inset).trimmed(to: 0...10)
+            .at(time: 0)
+            .placed(in: Region(x: 0.6, y: 0.05, width: 0.35, height: 0.35))
+    }
+    _ = video
+}
+
+// Kadr.docc/MultiTrackComposition.md:74
+func doccSnippet_MultiTrackComposition_4() async throws {
+    let video = Video {
+        Grid(columns: 2) {
+            VideoClip(url: a).trimmed(to: 0...6)
+            VideoClip(url: b).trimmed(to: 0...6)
+            Track {
+                VideoClip(url: jump).trimmed(to: 0...3)
+                Transition.dissolve(duration: 0.5)
+                VideoClip(url: spin).trimmed(to: 0...3)
+            }
+            VideoClip(url: wave).trimmed(to: 0...6)
+        }
+        .spacing(0.02)
+    }
+    _ = video
+}
+
+// Kadr.docc/MultiTrackComposition.md:106
+func doccSnippet_MultiTrackComposition_5() async throws {
+    let video = Video {
+        VideoClip(url: main).trimmed(to: 0...10)
+        VideoClip(url: inset).trimmed(to: 0...10)
+            .at(time: 0)
+            .mask(.roundedRectangle(cornerRadius: 0.1))
+            .transform(Transform(center: .topRight, scale: 0.35, anchor: .topRight))
+        VideoClip(url: lightLeak).trimmed(to: 0...10)
+            .at(time: 0)
+            .blendMode(.screen)
+    }
+    _ = video
+}
+
 // Kadr.docc/Slideshows.md:19
 func doccSnippet_Slideshows_1() async throws {
     let slideshow = Video {
-        ImageClip(first, duration: 3.0)
-        ImageClip(second, duration: 3.0)
-        ImageClip(third, duration: 3.0)
+        Slideshow([first, second, third], every: 3.0)
     }
     .preset(.reelsAndShorts)
 
@@ -508,18 +674,27 @@ func doccSnippet_Slideshows_1() async throws {
     _ = file
 }
 
-// Kadr.docc/Slideshows.md:32
+// Kadr.docc/Slideshows.md:30
 func doccSnippet_Slideshows_2() async throws {
+    let images = (0..<4).map { SampleMedia.image(index: $0) }
     let video = Video {
-        for index in 0..<4 {
-            ImageClip(SampleMedia.image(index: index), duration: 2.0)
-        }
+        Slideshow(images, every: 2.0)
+    }
+    _ = images
+    _ = video
+}
+
+// Kadr.docc/Slideshows.md:47
+func doccSnippet_Slideshows_3() async throws {
+    let video = Video {
+        Slideshow(images, every: 3.0)
+            .transition(.dissolve(duration: 0.5))
     }
     _ = video
 }
 
-// Kadr.docc/Slideshows.md:45
-func doccSnippet_Slideshows_3() async throws {
+// Kadr.docc/Slideshows.md:63
+func doccSnippet_Slideshows_4() async throws {
     let video = Video {
         ImageClip(first, duration: 3.0)
         Transition.dissolve(duration: 0.5)
@@ -528,11 +703,28 @@ func doccSnippet_Slideshows_3() async throws {
     _ = video
 }
 
-// Kadr.docc/Slideshows.md:66
-func doccSnippet_Slideshows_4() async throws {
+// Kadr.docc/Slideshows.md:82
+func doccSnippet_Slideshows_5() async throws {
+    let video = Video {
+        Slideshow(images, every: 3.0)
+            .transition(.dissolve(duration: 0.5))
+            .kenBurns()
+    }
+    _ = video
+}
+
+// Kadr.docc/Slideshows.md:92
+func doccSnippet_Slideshows_6() async throws {
+    ImageClip(photo, duration: 3.0).kenBurns()                    // push in 12%
+    ImageClip(photo, duration: 3.0).kenBurns(.zoomOut(by: 0.08))  // pull back 8%
+    ImageClip(photo, duration: 3.0).kenBurns(.drift(.left))       // slide across
+}
+
+// Kadr.docc/Slideshows.md:105
+func doccSnippet_Slideshows_7() async throws {
     let push = Animation<Transform>.keyframes([
         .at(0.0, value: Transform(scale: 1.0)),
-        .at(3.0, value: Transform(scale: 1.12)),
+        .at(3.0, value: Transform(center: .normalized(x: 0.55, y: 0.45), scale: 1.12)),
     ])
 
     let clip = ImageClip(photo, duration: 3.0)
@@ -541,8 +733,8 @@ func doccSnippet_Slideshows_4() async throws {
     _ = clip
 }
 
-// Kadr.docc/Slideshows.md:89
-func doccSnippet_Slideshows_5() async throws {
+// Kadr.docc/Slideshows.md:122
+func doccSnippet_Slideshows_8() async throws {
     let video = Video {
         TitleSequence("Summer", duration: 2.0)
         Transition.fade(duration: 0.5)
@@ -551,8 +743,8 @@ func doccSnippet_Slideshows_5() async throws {
     _ = video
 }
 
-// Kadr.docc/Slideshows.md:101
-func doccSnippet_Slideshows_6() async throws {
+// Kadr.docc/Slideshows.md:134
+func doccSnippet_Slideshows_9() async throws {
     let scored = slideshow.audio {
         AudioTrack(url: musicURL)
             .volume(0.6)

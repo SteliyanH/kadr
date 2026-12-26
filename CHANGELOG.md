@@ -6,6 +6,111 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-26
+
+### Added
+
+- **Speed-ramp presets**: `.speed(.hero(at:))` slows into a held slow-motion
+  moment and back; `.bullet(at:)` does the same from fast; `.montage(over:beats:)`
+  alternates fast and slow stretches; `.flashIn()` starts fast and settles;
+  `.flashOut(from:)` speeds up at the end. Each is an ordinary `Speed.curved`
+  curve, timed in seconds into the trimmed clip.
+- **`ImageClip.kenBurns(_:timing:)` and `KenBurns`**: a slow push in, pull back or
+  drift across a still, timed to the clip's duration. `.zoomIn(by:)`,
+  `.zoomOut(by:)`, `.drift(_:by:)`, or a move between two `Transform`s of your own.
+- **`VideoClip.freeze(at:for:)`**: holds the frame at a time in the clip still for
+  a while, then plays on. The clip gets longer by the hold and its audio is silent
+  during it; a time past the end holds the last frame. The time counts the clip as
+  it plays, after trim and speed. `freezeFrames` lists a clip's holds and
+  `freezeFrames(_:)` replaces them.
+- **`Slideshow`**: `Slideshow(images, every: 3)` in a `Video` builder stands for one
+  `ImageClip` per image. `.transition(_:)` places a transition between each pair
+  (an overlapping one lengthens the images, so they still change every interval),
+  `.kenBurns(by:)` alternates a push in and a pull back, and `.background(_:)`
+  fills the frame behind images that don't. The "Building a Slideshow" article
+  uses it.
+- **Shape masks**: `VideoClip.mask(.circle)` and `ImageClip.mask(_:feather:)` cut a
+  clip to a `MaskShape`: `.circle`, `.ellipse`, `.rectangle` or
+  `.roundedRectangle(cornerRadius:)`, with an optional soft edge. The shape fits
+  the part of the clip that's on screen, before its transform. It's a
+  `ShapeMaskEffect`, which is `Codable`, so a saved project keeps it.
+- **Blend modes**: `.blendMode(_:)` on `VideoClip`, `ImageClip` and `Track` mixes a
+  layer with the ones below it: screen, multiply, overlay, soft and hard light,
+  darken, lighten, dodge, burn, difference, exclusion, hue, saturation, colour,
+  luminosity and add. `Clip.blendMode` reads it. kadr's compositor does the
+  blending; a video's own `MultiInputCompositor` replaces it.
+
+- **Regions**: `.placed(in:)` on `VideoClip`, `ImageClip` and `Track` puts a clip
+  in a `Region` of the frame, in fractions from the top left (`.leftHalf`,
+  `.rightHalf`, `.topHalf`, `.bottomHalf`, or any rectangle, with `inset(by:)`
+  for a margin). The clip fills the region, centred, and is cut off at its edges;
+  its transform and its effects work inside the region. `Clip.region` reads it.
+- **`Split` and `Grid`**: `Split(.horizontal) { a; b }` plays clips side by side
+  (`.vertical` stacks them) and `Grid(columns: 2) { … }` in rows, each in its own
+  region, with `.spacing(_:)` between them and `.sizes(_:)` for a split's shares.
+  Like `Slideshow`, they're spliced into the builder: a `Track` per pane.
+- **Fitting**: `.fit(background:)` on `VideoClip`, `ImageClip` and `Track` fits a
+  clip into its frame or region instead of filling it, so all of it shows, with a
+  `FitBackground` in the bars: `.clear`, `.color(_:)`, or `.blur(radius:)`, the
+  clip itself scaled up and blurred. `.fill()` undoes it; `Clip.fitBackground`
+  reads it. An effect on a fitted clip sees the picture as its frame.
+
+- **SwiftUI views in the video**: `ViewClip(duration:) { context in … }` is a clip
+  drawn by a SwiftUI view once per frame, and `ViewOverlay { context in … }` an
+  overlay. The `ViewContext` holds the time, the progress, the frame number and
+  the size, so the view animates by time: a chart that grows, a counter that
+  ticks. A ViewClip is laid out at the frame's size, or its region's, at a scale
+  of 1; it chains, layers, transforms and takes transitions like any clip.
+  Colours come out as SwiftUI draws them.
+- **Transparent export**: `Video.transparentBackground()` exports HEVC with alpha
+  in a `.mov`, so what no clip covers stays see-through: titles, lower thirds and
+  stickers to lay over other footage. Gaps, transitions, a region's surroundings
+  and a transparent image in an `ImageClip` stay clear. Overlays drawn by Core
+  Animation make the frame opaque, so a transparent export refuses them; use a
+  `ViewOverlay`.
+- **More export formats**: `exportAudio(to:)` writes only the sound, mixed, as an
+  `.m4a`. `exportAnimatedImage(to:format:frameRate:loopCount:)` writes a GIF or an
+  animated PNG. `exportFrames(to:format:frameRate:)` writes one PNG, JPEG or HEIC
+  per frame. GIFs and frames come from a regular export, so overlays, captions and
+  effects are in them.
+
+### Changed
+
+- `ImageClip`'s properties are now `public internal(set) var` instead of
+  `public let`, like `VideoClip`'s. Reading them is unchanged.
+- `Track`'s properties are now `public internal(set) var` too.
+- An effect or compositor on a clip placed in a region gets the region's size as
+  its context's `renderSize`.
+- An `ImageClip` placed in a region or fitted is encoded at its own shape, sized
+  for the region, rather than cropped to the video's frame first, so it behaves
+  like a video of that shape. Other image clips are encoded as before.
+
+### Fixed
+
+- A dissolve dipped to about three quarters of its brightness halfway through,
+  on every route: both clips' opacity ramped, so neither was opaque at the
+  midpoint. The incoming clip now stays opaque under the outgoing one as it
+  fades, and a Track's dissolve is a linear mix of its two clips. Every dissolve
+  looks brighter in the middle than before.
+- A clip with a speed curve placed after a transition failed to export with
+  "The video could not be composed" (-11841). AVFoundation rounds each scaled
+  segment of the curve, so the clip could end a tick later than kadr placed it;
+  its length is now read back from the composition.
+- A `RenderableClip` whose frames change over time exported its first frame
+  throughout. Its placeholder video holds one frame, and AVFoundation reused the
+  frame kadr's compositor drew for as long as the source frames stayed the same.
+  kadr's instruction now says its frames change (`containsTweening`), so the
+  compositor draws every frame.
+- Reversing, measuring loudness and loading a waveform could hang when several
+  ran at once. Their blocking reads ran on Swift's cooperative pool, one thread
+  per core, and once every thread was waiting on a decoder nothing else could
+  run. They now run on threads of their own.
+- `.reversed()` no longer holds the whole clip in memory: it decodes a second at a
+  time from the end. Ten seconds of 1080p used to take about 2.4 GB.
+- Export now asks for the whole composition. Left to choose, the export session
+  sometimes stopped at the last frame read from a file, so under load a freeze
+  at the end of a video came out cut short or missing.
+
 ## [1.5.0] - 2026-12-10
 
 ### Added

@@ -13,6 +13,10 @@ private struct ExportConfig: @unchecked Sendable {
     let captions: [Caption]
     let outputURL: URL
     let cancellationToken: CancellationToken
+    /// HEVC with alpha in a movie. Added in 1.6.
+    let transparent: Bool
+
+    var fileType: AVFileType { transparent ? .mov : .mp4 }
 }
 
 internal enum ExportEngine {
@@ -104,6 +108,7 @@ internal enum ExportEngine {
         preset: Preset,
         captions: [Caption] = [],
         quality: ExportQuality = .automatic,
+        transparent: Bool = false,
         to outputURL: URL,
         cancellationToken: CancellationToken = CancellationToken()
     ) -> AsyncThrowingStream<ExportProgress, Error> {
@@ -118,6 +123,7 @@ internal enum ExportEngine {
                 preset: preset,
                 bitrate: requestedBitrate,
                 captions: captions,
+                transparent: transparent,
                 to: outputURL,
                 cancellationToken: cancellationToken
             )
@@ -132,7 +138,8 @@ internal enum ExportEngine {
             preset: preset,
             captions: captions,
             outputURL: outputURL,
-            cancellationToken: cancellationToken
+            cancellationToken: cancellationToken,
+            transparent: transparent
         )
 
         return AsyncThrowingStream { continuation in
@@ -149,11 +156,19 @@ internal enum ExportEngine {
 
                     // Try the preferred preset first. Fall back to passthrough only when
                     // the copy would still be the movie that was asked for.
-                    let preferredPreset = exportPresetName(for: config.preset)
-                    let compatible = await AVAssetExportSession.compatibility(
+                    let preferredPreset = config.transparent
+                        ? AVAssetExportPresetHEVCHighestQualityWithAlpha
+                        : exportPresetName(for: config.preset)
+                    // The alpha preset reports itself incompatible with a composition
+                    // whose sources have no alpha, a renderable clip's placeholder
+                    // for one, though kadr's compositor gives its frames alpha and the
+                    // export works. A transparent export skips the check: there's no
+                    // passthrough to fall back to, and the session reports a real
+                    // failure itself.
+                    let compatible = config.transparent ? true : await AVAssetExportSession.compatibility(
                         ofExportPreset: preferredPreset,
                         with: config.composition,
-                        outputFileType: .mp4
+                        outputFileType: config.fileType
                     )
                     if !compatible, let lost = passthroughLoss(
                         hasVideoComposition: config.videoComposition != nil,
@@ -171,8 +186,12 @@ internal enum ExportEngine {
                     config.cancellationToken.register(exportSession)
 
                     exportSession.outputURL = config.outputURL
-                    exportSession.outputFileType = .mp4
+                    exportSession.outputFileType = config.fileType
                     exportSession.audioMix = config.audioMix
+                    // The whole composition, edits included. Left to itself the session
+                    // sometimes stopped at the last frame read from a file: under load, a
+                    // freeze frame at the end of a video came out cut off or missing.
+                    exportSession.timeRange = CMTimeRange(start: .zero, duration: config.composition.duration)
                     // Preserve audio pitch when clips are time-scaled by .speed(_:)
                     exportSession.audioTimePitchAlgorithm = .spectral
 
