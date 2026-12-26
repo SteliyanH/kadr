@@ -110,6 +110,32 @@ let cards: [String: Card] = [
         ],
         highlight: ["KadrCoding"]
     ),
+    "kadr-cli": Card(
+        eyebrow: "COMMAND LINE · FOR KADR", name: "kadr-cli",
+        pitch: "Video from the terminal.", detail: "Inspect, render, thumbnails, MCP.",
+        snippet: [
+            "$ kadr inspect IMG_0412.MOV",
+            "HEVC, 1080×1920 on screen, rotated 90°",
+            "24–30 fps measured: variable",
+            "",
+            "$ kadr render recap.kadr.json",
+            "$ kadr mcp",
+        ],
+        highlight: ["$ kadr"]
+    ),
+    "kadr-skills": Card(
+        eyebrow: "AGENT SKILL · FOR KADR", name: "kadr-skills",
+        pitch: "Teaches AI agents kadr.", detail: "And to check the video they made.",
+        snippet: [
+            "/plugin marketplace add",
+            "    SteliyanH/kadr-skills",
+            "/plugin install kadr@kadr",
+            "",
+            "> a vertical recap of these clips",
+            "  with music and a title",
+        ],
+        highlight: ["/plugin install", "> a vertical"]
+    ),
     "kadr-reels-studio": Card(
         eyebrow: "IOS APP · BUILT ON KADR", name: "Kadr Studio",
         pitch: "A short-form video editor.", detail: "The reference app for kadr.",
