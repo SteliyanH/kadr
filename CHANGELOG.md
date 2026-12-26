@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-26
+
 ### Added
 
 - **Speed-ramp presets**: `.speed(.hero(at:))` slows into a held slow-motion
