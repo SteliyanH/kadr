@@ -15,6 +15,11 @@ name: CLA
 # forks — which is exactly where outside contributors come from. No fork code
 # is checked out or executed here, which is the condition that makes
 # `pull_request_target` safe to use.
+#
+# GitHub blocks `pull_request_target` on public repositories by default, so this
+# workflow also needs an Actions policy (Settings > Actions > Policies) that
+# allows `pull_request_target` and `issue_comment` for this file. Without it
+# every run ends in `startup_failure` and nobody is asked to sign.
 
 on:
   issue_comment:
