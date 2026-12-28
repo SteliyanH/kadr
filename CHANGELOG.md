@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-28
+
 ### Fixed
 
 - **`.vignette()` darkens the edges of the frame instead of blacking it out.** At its
