@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed
+
+- **`.vignette()` darkens the edges of the frame instead of blacking it out.** At its
+  default intensity it left the whole frame black except near one corner, because
+  its radius was read as 1.5 pixels. It's now centred on the frame and scales with
+  it. Clips saved with a vignette will look different, and as intended.
+- **`.gaussianBlur()` no longer fades out the edges of the frame.** The blur mixed the
+  edge pixels with the empty space beyond them, which showed as a dark border.
+
 ## [1.6.0] - 2026-12-26
 
 ### Added

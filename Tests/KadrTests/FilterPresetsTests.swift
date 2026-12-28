@@ -101,7 +101,7 @@ struct FilterPresetsTests {
 
     @Test func ciFilterNameMappingsAreCorrect() {
         #expect(Filter.gaussianBlur().ciFilterName == "CIGaussianBlur")
-        #expect(Filter.vignette().ciFilterName == "CIVignetteEffect")
+        #expect(Filter.vignette().ciFilterName == "CIVignette")
         #expect(Filter.sharpen().ciFilterName == "CISharpenLuminance")
         #expect(Filter.zoomBlur().ciFilterName == "CIZoomBlur")
         #expect(Filter.glow().ciFilterName == "CIBloom")
@@ -125,6 +125,58 @@ struct FilterPresetsTests {
             // throwing).
             let output = preset.apply(to: source)
             _ = output  // Force evaluation
+        }
+    }
+
+    // MARK: - What the presets draw
+
+    private static let grey = CIColor(red: 0.5, green: 0.5, blue: 0.5)
+
+    private func frame(_ size: CGSize) -> CIImage {
+        CIImage(color: Self.grey).cropped(to: CGRect(origin: .zero, size: size))
+    }
+
+    /// RGBA of one pixel, with colour management off so 0.5 grey is 128 (or 127).
+    private func pixel(_ image: CIImage, _ x: CGFloat, _ y: CGFloat) -> [Int] {
+        var rgba = [UInt8](repeating: 0, count: 4)
+        CIContext(options: [.workingColorSpace: NSNull()]).render(
+            image, toBitmap: &rgba, rowBytes: 4,
+            bounds: CGRect(x: x, y: y, width: 1, height: 1), format: .RGBA8, colorSpace: nil
+        )
+        return rgba.map(Int.init)
+    }
+
+    @Test(arguments: [CGSize(width: 270, height: 480), CGSize(width: 1920, height: 1080)])
+    func vignetteKeepsTheCentreAndDarkensTheCornersEvenly(size: CGSize) {
+        let output = Filter.vignette().apply(to: frame(size))
+        #expect(output.extent == CGRect(origin: .zero, size: size))
+        let centre = pixel(output, size.width / 2, size.height / 2)[0]
+        let corners = [
+            pixel(output, 0, 0)[0], pixel(output, size.width - 1, 0)[0],
+            pixel(output, 0, size.height - 1)[0], pixel(output, size.width - 1, size.height - 1)[0],
+        ]
+        #expect(centre >= 125)
+        for corner in corners {
+            #expect(corner < centre - 30)
+            #expect(corner > 0)
+            #expect(abs(corner - corners[0]) <= 2)
+        }
+    }
+
+    @Test func vignetteOfZeroChangesNothing() {
+        let output = Filter.vignette(intensity: 0).apply(to: frame(CGSize(width: 200, height: 200)))
+        #expect(abs(pixel(output, 0, 0)[0] - 128) <= 1)
+        #expect(abs(pixel(output, 100, 100)[0] - 128) <= 1)
+    }
+
+    @Test(arguments: [Filter.gaussianBlur(radius: 10), .zoomBlur(amount: 20), .glow(intensity: 1)])
+    func blursKeepTheFrameAndItsEdgesOpaque(filter: Filter) {
+        let output = filter.apply(to: frame(CGSize(width: 200, height: 300)))
+        #expect(output.extent == CGRect(x: 0, y: 0, width: 200, height: 300))
+        for (x, y) in [(0, 0), (0, 150), (199, 299), (100, 299)] {
+            let rgba = pixel(output, CGFloat(x), CGFloat(y))
+            #expect(rgba[3] == 255)
+            #expect(abs(rgba[0] - 128) <= 2)
         }
     }
 
