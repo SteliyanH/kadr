@@ -56,11 +56,13 @@ public enum Filter: Sendable, Equatable {
     case chromaKey(ChromaKey)
 
     /// Gaussian blur. `radius` in pixels; default `10`. Maps to `CIGaussianBlur.inputRadius`.
+    /// The frame's edges stay opaque: the blur reads past them as if the edge pixels went on.
     /// Animatable scalar: `radius`. Added in v0.8.4.
     case gaussianBlur(radius: Double = 10)
 
     /// Vignette darkening from the edges inward. `intensity` in `0...1`; default `1.0`.
-    /// Maps to `CIVignetteEffect.inputIntensity` (with a fixed `inputRadius` of 1.5).
+    /// Maps to `CIVignette.inputIntensity` (with a fixed `inputRadius` of 1.5), which is
+    /// centred on the frame and scales with it.
     /// Animatable scalar: `intensity`. Added in v0.8.4.
     case vignette(intensity: Double = 1.0)
 
@@ -78,7 +80,6 @@ public enum Filter: Sendable, Equatable {
     /// scalar: `intensity`. Added in v0.8.4.
     case glow(intensity: Double = 1.0)
 
-    /// The underlying CIFilter name. Internal — used by `apply(to:)`.
     /// Whether this filter can make pixels transparent. The filter pre-render
     /// keeps an alpha channel only for these, because an alpha-capable encode is
     /// slower and larger than H.264.
@@ -87,6 +88,16 @@ public enum Filter: Sendable, Equatable {
         return false
     }
 
+    /// Whether this filter reads neighbouring pixels far enough to draw outside the
+    /// image, and to fade its edges against the nothing beyond them.
+    private var spreadsPastEdges: Bool {
+        switch self {
+        case .gaussianBlur, .zoomBlur, .glow: return true
+        default: return false
+        }
+    }
+
+    /// The underlying CIFilter name. Internal — used by `apply(to:)`.
     internal var ciFilterName: String {
         switch self {
         case .brightness, .contrast, .saturation: return "CIColorControls"
@@ -96,7 +107,7 @@ public enum Filter: Sendable, Equatable {
         case .lut:         return "CIColorCube"
         case .chromaKey:   return "CIColorCube"
         case .gaussianBlur:return "CIGaussianBlur"
-        case .vignette:    return "CIVignetteEffect"
+        case .vignette:    return "CIVignette"
         case .sharpen:     return "CISharpenLuminance"
         case .zoomBlur:    return "CIZoomBlur"
         case .glow:        return "CIBloom"
@@ -128,10 +139,10 @@ public enum Filter: Sendable, Equatable {
         }
     }
 
-    /// Apply this filter to a CoreImage `CIImage`.
+    /// Apply this filter to a CoreImage `CIImage`. The result has the image's extent.
     internal func apply(to image: CIImage) -> CIImage {
         let filter = CIFilter(name: ciFilterName)
-        filter?.setValue(image, forKey: kCIInputImageKey)
+        filter?.setValue(spreadsPastEdges ? image.clampedToExtent() : image, forKey: kCIInputImageKey)
         switch self {
         case .brightness(let v):
             filter?.setValue(v, forKey: kCIInputBrightnessKey)
@@ -168,7 +179,8 @@ public enum Filter: Sendable, Equatable {
             filter?.setValue(intensity, forKey: kCIInputIntensityKey)
             filter?.setValue(10.0, forKey: kCIInputRadiusKey)
         }
-        return filter?.outputImage ?? image
+        guard let output = filter?.outputImage else { return image }
+        return spreadsPastEdges ? output.cropped(to: image.extent) : output
     }
 }
 
