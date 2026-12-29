@@ -21,32 +21,35 @@ private struct ExportConfig: @unchecked Sendable {
 
 internal enum ExportEngine {
 
-    /// Whether this build runs on the iOS Simulator.
-    static var isIOSSimulator: Bool {
+    /// Whether this is an iOS Simulator older than 27.0, the oldest that overlay exports
+    /// have been checked on.
+    static var isOldIOSSimulator: Bool {
         #if targetEnvironment(simulator) && os(iOS)
+        if #available(iOS 27.0, *) { return false }
         return true
         #else
         return false
         #endif
     }
 
-    /// The error thrown instead of an overlay export on the iOS Simulator, or `nil` when
-    /// the export can go ahead.
+    /// The error thrown instead of an overlay export on an old iOS Simulator, or `nil`
+    /// when the export can go ahead.
     ///
-    /// Overlays are drawn by `AVVideoCompositionCoreAnimationTool`. On the iOS 26.5 and
-    /// 27.0 Simulators its renderer tries to wrap AVFoundation's `malloc`-backed video
-    /// frames in an IOSurface, and libxpc kills the app with *"Attempt to pass a
-    /// malloc(3)ed region to xpc_shmem_create()"*. That trap can't be caught, so an
-    /// overlay export there is refused with an error instead. Devices and macOS are not
-    /// affected. See the Known Platform Issues article.
-    static func simulatorOverlayError(hasOverlays: Bool, onIOSSimulator: Bool) -> KadrError? {
-        guard hasOverlays, onIOSSimulator else { return nil }
+    /// Through 1.6.1 every overlay export was refused on the iOS Simulator: the video
+    /// went through Core Animation, which tried to wrap AVFoundation's `malloc`-backed
+    /// frames in an IOSurface, and libxpc kills the app for that. Only the overlays go
+    /// through it now (see ``attachOverlays(_:to:of:renderSize:)``), and that works. The
+    /// trap can't be caught, though, so Simulators it hasn't been checked on still get an
+    /// error instead. Devices and macOS were never affected.
+    static func simulatorOverlayError(hasOverlays: Bool, onOldIOSSimulator: Bool) -> KadrError? {
+        guard hasOverlays, onOldIOSSimulator else { return nil }
         return KadrError.exportFailed(underlying: NSError(
             domain: "Kadr", code: -1,
             userInfo: [NSLocalizedDescriptionKey:
-                "Exporting with overlays isn't supported on the iOS Simulator: an Apple bug in "
-                + "the Simulator crashes the app while Core Animation renders the overlays. "
-                + "Export on a device or on macOS. See \"Known Platform Issues\" in the Kadr documentation."]
+                "Exporting with overlays isn't supported on iOS Simulators before 27.0: an Apple "
+                + "bug there can crash the app while Core Animation renders the overlays. Use a "
+                + "newer Simulator, a device or macOS. See \"Known Platform Issues\" in the Kadr "
+                + "documentation."]
         ))
     }
 
@@ -148,7 +151,7 @@ internal enum ExportEngine {
                     if config.cancellationToken.isCancelled {
                         throw KadrError.cancelled
                     }
-                    if let error = simulatorOverlayError(hasOverlays: !config.overlays.isEmpty, onIOSSimulator: isIOSSimulator) {
+                    if let error = simulatorOverlayError(hasOverlays: !config.overlays.isEmpty, onOldIOSSimulator: isOldIOSSimulator) {
                         throw error
                     }
 

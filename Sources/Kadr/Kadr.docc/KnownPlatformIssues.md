@@ -12,44 +12,28 @@ currently can't, so they're documented with a workaround instead.
 Both issues below affect the **iOS Simulator only**. Real devices and macOS are not
 affected.
 
-## Overlay exports fail on the iOS Simulator
+## Overlay exports fail on older iOS Simulators
 
 **Affects:** exports with any overlay (``TextOverlay``, ``ImageOverlay``,
-``StickerOverlay``, ``Video/watermark(_:position:size:opacity:)``) on the iOS 26.5 and 27.0
-Simulators. Previews are not affected: they don't use the export overlay path.
+``StickerOverlay``, ``Video/watermark(_:position:size:opacity:)``) on iOS Simulators
+before 27.0. Previews are not affected: they don't use the export overlay path. In kadr
+1.6.1 and earlier, every iOS Simulator is affected.
 
-**What Kadr does:** on the iOS Simulator, ``Video/export(to:)`` with overlays throws
-``KadrError/exportFailed(underlying:)``, with a message pointing here. It refuses before
-rendering anything, because the underlying failure kills the app and can't be caught.
+**What Kadr does:** ``Video/export(to:)`` with overlays throws
+``KadrError/exportFailed(underlying:)`` there, with a message pointing here. It refuses
+before rendering anything, because the underlying failure kills the app and can't be
+caught.
 
-**The underlying bug:** without that check, the app crashes during export with
-`EXC_BREAKPOINT` and the crash report signature *API Misuse*. The crashing thread is on
-the `com.apple.coremedia.basicvideocompositor.output` queue:
+**Cause:** overlays are drawn by `AVVideoCompositionCoreAnimationTool`. On the Simulator,
+AVFoundation's video frames are ordinary `malloc` memory rather than IOSurfaces. When
+Core Animation is given one to draw, it tries to wrap that memory in an IOSurface, and
+libxpc kills the app with *"Attempt to pass a malloc(3)ed region to
+xpc_shmem_create()"*. Kadr now gives Core Animation only the overlays, never the video's
+frames, and exports with overlays work on the Simulators this has been checked on: iOS
+27.0 and 27.2. Older ones are still refused.
 
-```
-_xpc_api_misuse
-_xpc_shmem_create_with_prot
-_ioSurfaceClientCreate
-IOSurfaceCreate
-CA::Render::Image::retain_iosurface() const
-CA::OGL::GLESContext::retain_image(...)
-...
--[CARenderer render]
-FigCoreAnimationRendererCopyPixelBufferAtTime
-```
-
-This reproduces with plain AVFoundation, in an app as well as in tests.
-
-**Cause:** overlays are drawn by `AVVideoCompositionCoreAnimationTool`, which renders
-each video frame through Core Animation. On the Simulator, AVFoundation's video frames
-are ordinary `malloc` memory rather than IOSurfaces. Core Animation tries to wrap that
-memory in an IOSurface, and libxpc rejects it with *"Attempt to pass a malloc(3)ed region
-to xpc_shmem_create()"*, which is a deliberate trap rather than an error. The same export
-completes when the frames are IOSurface-backed.
-
-**Workaround:** export compositions with overlays on a device or on macOS. If your app
-must export on the Simulator during development, leave the overlays out of
-Simulator builds:
+**Workaround:** export on a newer Simulator, a device or macOS. If your app must export
+on an older Simulator during development, leave the overlays out there:
 
 ```swift
 var video = Video { VideoClip(url: clipURL) }

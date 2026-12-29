@@ -241,9 +241,9 @@ struct RenderableClipTests {
     }
 
     @Test func diagnoseReportsAnUnknownClip() async throws {
-        let diagnostics = await Video { Mystery() }.preset(preset).diagnose(onIOSSimulator: false)
+        let diagnostics = await Video { Mystery() }.preset(preset).diagnose(onOldIOSSimulator: false)
         #expect(diagnostics.map(\.kind) == [.unsupportedClip])
         #expect(diagnostics.first?.severity == .error)
-        #expect(await Video { Solid() }.preset(preset).diagnose(onIOSSimulator: false).isEmpty)
+        #expect(await Video { Solid() }.preset(preset).diagnose(onOldIOSSimulator: false).isEmpty)
     }
 }

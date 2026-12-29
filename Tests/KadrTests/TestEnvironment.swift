@@ -48,14 +48,14 @@ import Testing
 /// apart, and it is one flag rather than a machine.
 enum TestEnvironment {
 
-    /// Exports with overlays are refused on the iOS Simulator: an Apple bug there kills
-    /// the process while Core Animation renders overlays, so the engine throws instead
+    /// Exports with overlays are refused on iOS Simulators before 27.0: an Apple bug can
+    /// kill the process while Core Animation renders overlays, so the engine throws instead
     /// (see `ExportEngine.simulatorOverlayError`). Tests that export with overlays are
     /// skipped there; `SimulatorOverlayExportTests` checks the refusal itself.
-    static var overlayExportsUnsupported: Bool { ExportEngine.isIOSSimulator }
+    static var overlayExportsUnsupported: Bool { ExportEngine.isOldIOSSimulator }
 
     static let overlayExportsUnsupportedReason: Comment =
-        "Overlay exports are refused on the iOS Simulator (Apple bug, see Known Platform Issues)"
+        "Overlay exports are refused on iOS Simulators before 27.0 (Apple bug, see Known Platform Issues)"
 
     /// Retained so any straggling reference still compiles. Nothing is skipped:
     /// the media tests run everywhere now.

@@ -119,8 +119,8 @@ do {
 }
 ```
 
-Exports with overlays fail on the iOS Simulator. They work on devices and on
-macOS. See <doc:KnownPlatformIssues>.
+Exports with overlays throw on iOS Simulators before 27.0. They work on newer ones, on
+devices and on macOS. See <doc:KnownPlatformIssues>.
 
 ## Next steps
 

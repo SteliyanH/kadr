@@ -52,8 +52,8 @@ public struct Diagnostic: Sendable, Hashable, CustomStringConvertible {
         /// An overlay is of a type kadr can't draw: not one of kadr's overlays and not
         /// an ``OverlayRenderable``. The export will throw. Added in 1.5.
         public static let unsupportedOverlay = Kind(rawValue: "unsupportedOverlay")
-        /// The `Video` has overlays (or a watermark) and this is the iOS Simulator,
-        /// where an overlay export throws. See <doc:KnownPlatformIssues>.
+        /// The `Video` has overlays (or a watermark) and this is an iOS Simulator
+        /// before 27.0, where an overlay export throws. See <doc:KnownPlatformIssues>.
         public static let overlaysOnSimulator = Kind(rawValue: "overlaysOnSimulator")
         /// A source plays more frames a second than the preset exports, so frames are dropped.
         public static let frameRateDowngrade = Kind(rawValue: "frameRateDowngrade")

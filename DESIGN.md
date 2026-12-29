@@ -1297,7 +1297,7 @@ All of them read metadata only (`AVURLAsset` tracks, format descriptions, the DS
 | Kind | Severity | Condition | Fix |
 |---|---|---|---|
 | `unreadableSource` | error | A `VideoClip` URL is missing, not a file URL, or has no video track | Check the URL; `SampleMedia.movieFileURL()` for a placeholder |
-| `overlaysOnSimulator` | error | Overlays or a watermark, on the iOS Simulator (the export will throw, see <doc:KnownPlatformIssues>) | Export on a device or macOS; previews still work |
+| `overlaysOnSimulator` | error | Overlays or a watermark, on an iOS Simulator before 27.0 (the export will throw, see <doc:KnownPlatformIssues>) | Export on a device or macOS; previews still work |
 | `frameRateDowngrade` | warning | A source's nominal frame rate is above the preset's | `.preset(.custom(…, frameRate: 60, …))` |
 | `variableFrameRate` | warning | A source's frame durations vary (`minFrameDuration` well below `1 / nominalFrameRate`) | None needed for correctness; frames are resampled to the preset's rate. Explains stutter |
 | `hdrToSDR` | warning | A source's transfer function is HLG or PQ; export is 8-bit SDR until 1.5 | None yet (kadr 1.5 adds HDR export) |
