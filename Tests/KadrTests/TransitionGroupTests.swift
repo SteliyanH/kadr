@@ -25,15 +25,16 @@ struct TransitionGroupTests {
 
     // MARK: - Fixtures
 
-    /// A 128×64 image: `left` on the left half, `right` on the right.
+    /// A 128×64 image: `left` on the left half, `right` on the right, in sRGB: a Mac's
+    /// device RGB is its display's, where red isn't the red a video holds.
     private func image(_ left: CIColor, _ right: CIColor) -> PlatformImage {
         let context = CGContext(
             data: nil, width: 128, height: 64, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         )!
-        context.setFillColor(CGColor(red: left.red, green: left.green, blue: left.blue, alpha: 1))
+        context.setFillColor(CGColor(srgbRed: left.red, green: left.green, blue: left.blue, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
-        context.setFillColor(CGColor(red: right.red, green: right.green, blue: right.blue, alpha: 1))
+        context.setFillColor(CGColor(srgbRed: right.red, green: right.green, blue: right.blue, alpha: 1))
         context.fill(CGRect(x: 64, y: 0, width: 64, height: 64))
         let cg = context.makeImage()!
         #if canImport(UIKit)

@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **Effects and overlays work together.** A video with an overlay and a filter, an
   effect, a blend mode or anything else drawn by kadr's compositor could export as a
   solid white frame with only the overlay visible.
+- **Stills keep their colours in small videos.** Below a certain size, 480×480 for one,
+  colours in an `ImageClip` shifted slightly: a red of (209, 59, 59) came out as
+  (192, 50, 60). The movies kadr encodes from stills now say how their colours are to
+  be read. The same goes for a `RenderableClip` exported with a set bitrate.
 
 ## [1.6.1] - 2026-12-28
 
