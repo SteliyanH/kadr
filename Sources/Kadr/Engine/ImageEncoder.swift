@@ -70,6 +70,15 @@ internal enum ImageEncoder {
         return mergedURL
     }
 
+    /// How the encoded colours are to be read: as Rec. 709, whatever the frame's size.
+    /// Without this a movie has no colour description, and AVFoundation takes a small
+    /// one for Rec. 601 and a large one for Rec. 709, which shifts its colours.
+    static let colorProperties: [String: String] = [
+        AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+        AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+        AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+    ]
+
     private static func encodeImageToVideo(
         image: PlatformImage,
         background: PlatformColor?,
@@ -88,7 +97,8 @@ internal enum ImageEncoder {
         let videoSettings: [String: Any] = [
             AVVideoCodecKey: videoCodec,
             AVVideoWidthKey: width,
-            AVVideoHeightKey: height
+            AVVideoHeightKey: height,
+            AVVideoColorPropertiesKey: colorProperties
         ]
         let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
         videoInput.expectsMediaDataInRealTime = false
