@@ -551,7 +551,7 @@ func doccSnippet_KeyframeAnimation_5() async throws {
     _ = brighter
 }
 
-// Kadr.docc/KnownPlatformIssues.md:54
+// Kadr.docc/KnownPlatformIssues.md:38
 func doccSnippet_KnownPlatformIssues_1() async throws {
     var video = Video { VideoClip(url: clipURL) }
     #if !targetEnvironment(simulator)
@@ -559,7 +559,7 @@ func doccSnippet_KnownPlatformIssues_1() async throws {
     #endif
 }
 
-// Kadr.docc/KnownPlatformIssues.md:80
+// Kadr.docc/KnownPlatformIssues.md:64
 func doccSnippet_KnownPlatformIssues_2() async throws {
     let item = try await video.makePlayerItem()
     #if targetEnvironment(simulator)

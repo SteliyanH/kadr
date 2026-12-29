@@ -23,12 +23,12 @@ extension Video {
     ///
     /// Added in 1.4.
     public func diagnose() async -> [Diagnostic] {
-        await diagnose(onIOSSimulator: ExportEngine.isIOSSimulator)
+        await diagnose(onOldIOSSimulator: ExportEngine.isOldIOSSimulator)
     }
 
     /// ``diagnose()`` with the platform as a parameter, so tests can ask about the
-    /// iOS Simulator from anywhere.
-    internal func diagnose(onIOSSimulator: Bool) async -> [Diagnostic] {
+    /// old iOS Simulators from anywhere.
+    internal func diagnose(onOldIOSSimulator: Bool) async -> [Diagnostic] {
         var found: [(order: [Int], diagnostic: Diagnostic)] = []
         func report(_ diagnostic: Diagnostic) {
             found.append((diagnostic.clip?.path ?? [], diagnostic))
@@ -43,13 +43,13 @@ extension Video {
             ))
         }
 
-        // Only Core Animation overlays crash there; renderable ones are drawn by the compositor.
+        // Only Core Animation overlays are refused there; renderable ones are drawn by the compositor.
         let coreAnimationOverlays = overlays.contains { $0 is TextOverlay || $0 is ImageOverlay || $0 is StickerOverlay }
-        if onIOSSimulator, coreAnimationOverlays {
+        if onOldIOSSimulator, coreAnimationOverlays {
             report(Diagnostic(
                 kind: .overlaysOnSimulator, severity: .error,
-                message: "This Video has overlays, and exporting overlays on the iOS Simulator throws: an Apple bug in the Simulator crashes Core Animation's overlay renderer.",
-                fix: "Export on a device or on macOS. Previews show overlays on the Simulator too."
+                message: "This Video has overlays, and exporting overlays on an iOS Simulator before 27.0 throws: an Apple bug there can crash Core Animation's overlay renderer.",
+                fix: "Export on a newer Simulator, a device or macOS. Previews show overlays on the Simulator too."
             ))
         }
 

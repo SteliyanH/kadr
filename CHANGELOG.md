@@ -19,6 +19,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   colours in an `ImageClip` shifted slightly: a red of (209, 59, 59) came out as
   (192, 50, 60). The movies kadr encodes from stills now say how their colours are to
   be read. The same goes for a `RenderableClip` exported with a set bitrate.
+- **Exports with overlays work in the iOS Simulator**, from iOS 27.0. They threw,
+  because Core Animation crashed there on the video's frames; it no longer gets them.
+  Older Simulators still throw, and `Video.diagnose()` still says so.
 
 ## [1.6.1] - 2026-12-28
 

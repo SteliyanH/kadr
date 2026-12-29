@@ -114,7 +114,7 @@ let url = try await video.export(to: outputURL)
 ## Quick Start
 
 This needs no media files: `SampleMedia` draws its own frames. There are no
-overlays either, so it also runs in the iOS Simulator.
+overlays either, so it runs in any iOS Simulator.
 
 ```swift
 import Kadr
@@ -150,9 +150,9 @@ Or in Xcode: **File › Add Package Dependencies…** and enter the repository U
 visionOS 1. Xcode 16 cannot build kadr: the image types it stores are only
 `Sendable` in the Xcode 26 SDKs.
 
-> **Known issue: overlays in the iOS Simulator.** Exports with text or image
-> overlays throw on the iOS Simulator, because Core Animation export is broken
-> there. They work on devices and on macOS. Details and workarounds:
+> **Known issue: overlays in older iOS Simulators.** Exports with text or image
+> overlays throw on iOS Simulators before 27.0. They work on newer ones, on
+> devices and on macOS. Details and workarounds:
 > [Known Platform Issues](https://swiftpackageindex.com/SteliyanH/kadr/documentation/kadr/knownplatformissues).
 
 ## Recipes
@@ -623,8 +623,8 @@ do {
 }
 ```
 
-Exports with overlays fail on the iOS Simulator. They work on devices and on
-macOS. See <doc:KnownPlatformIssues>.
+Exports with overlays throw on iOS Simulators before 27.0. They work on newer ones, on
+devices and on macOS. See <doc:KnownPlatformIssues>.
 
 ## Next steps
 
@@ -1211,7 +1211,7 @@ Find out what will make an export differ from what you asked for, before renderi
 ## Overview
 
 AVFoundation fails late and quietly. A 60 fps clip becomes 30 fps without a word, an HDR
-clip comes out SDR, and an export on the iOS Simulator with an overlay throws only after
+clip comes out SDR, and an export with an overlay on an older iOS Simulator throws only after
 everything else has been built. All of it can be known before rendering, from the
 composition and its sources' metadata. ``Video/diagnose()`` reports it, each with a fix:
 
@@ -1242,7 +1242,7 @@ read is itself a diagnostic.
 | Kind | Severity | When |
 |---|---|---|
 | ``Diagnostic/Kind/unreadableSource`` | error | A `VideoClip`'s file is missing, isn't a file URL, has no video track, or can't be read |
-| ``Diagnostic/Kind/overlaysOnSimulator`` | error | Overlays or a watermark, on the iOS Simulator. See <doc:KnownPlatformIssues>. |
+| ``Diagnostic/Kind/overlaysOnSimulator`` | error | Overlays or a watermark, on an iOS Simulator before 27.0. See <doc:KnownPlatformIssues>. |
 | ``Diagnostic/Kind/frameRateDowngrade`` | warning | A source shows more frames a second than the preset exports, after speed: a 60 fps clip at `.speed(0.5)` fits a 30 fps export |
 | ``Diagnostic/Kind/variableFrameRate`` | warning | A source's frames aren't evenly spaced, as a phone records in low light |
 | ``Diagnostic/Kind/hdrToSDR`` | warning | A source is HDR (HLG or PQ). kadr exports SDR, so it's converted. |
@@ -1500,44 +1500,28 @@ currently can't, so they're documented with a workaround instead.
 Both issues below affect the **iOS Simulator only**. Real devices and macOS are not
 affected.
 
-## Overlay exports fail on the iOS Simulator
+## Overlay exports fail on older iOS Simulators
 
 **Affects:** exports with any overlay (``TextOverlay``, ``ImageOverlay``,
-``StickerOverlay``, ``Video/watermark(_:position:size:opacity:)``) on the iOS 26.5 and 27.0
-Simulators. Previews are not affected: they don't use the export overlay path.
+``StickerOverlay``, ``Video/watermark(_:position:size:opacity:)``) on iOS Simulators
+before 27.0. Previews are not affected: they don't use the export overlay path. In kadr
+1.6.1 and earlier, every iOS Simulator is affected.
 
-**What Kadr does:** on the iOS Simulator, ``Video/export(to:)`` with overlays throws
-``KadrError/exportFailed(underlying:)``, with a message pointing here. It refuses before
-rendering anything, because the underlying failure kills the app and can't be caught.
+**What Kadr does:** ``Video/export(to:)`` with overlays throws
+``KadrError/exportFailed(underlying:)`` there, with a message pointing here. It refuses
+before rendering anything, because the underlying failure kills the app and can't be
+caught.
 
-**The underlying bug:** without that check, the app crashes during export with
-`EXC_BREAKPOINT` and the crash report signature *API Misuse*. The crashing thread is on
-the `com.apple.coremedia.basicvideocompositor.output` queue:
+**Cause:** overlays are drawn by `AVVideoCompositionCoreAnimationTool`. On the Simulator,
+AVFoundation's video frames are ordinary `malloc` memory rather than IOSurfaces. When
+Core Animation is given one to draw, it tries to wrap that memory in an IOSurface, and
+libxpc kills the app with *"Attempt to pass a malloc(3)ed region to
+xpc_shmem_create()"*. Kadr now gives Core Animation only the overlays, never the video's
+frames, and exports with overlays work on the Simulators this has been checked on: iOS
+27.0 and 27.2. Older ones are still refused.
 
-```
-_xpc_api_misuse
-_xpc_shmem_create_with_prot
-_ioSurfaceClientCreate
-IOSurfaceCreate
-CA::Render::Image::retain_iosurface() const
-CA::OGL::GLESContext::retain_image(...)
-...
--[CARenderer render]
-FigCoreAnimationRendererCopyPixelBufferAtTime
-```
-
-This reproduces with plain AVFoundation, in an app as well as in tests.
-
-**Cause:** overlays are drawn by `AVVideoCompositionCoreAnimationTool`, which renders
-each video frame through Core Animation. On the Simulator, AVFoundation's video frames
-are ordinary `malloc` memory rather than IOSurfaces. Core Animation tries to wrap that
-memory in an IOSurface, and libxpc rejects it with *"Attempt to pass a malloc(3)ed region
-to xpc_shmem_create()"*, which is a deliberate trap rather than an error. The same export
-completes when the frames are IOSurface-backed.
-
-**Workaround:** export compositions with overlays on a device or on macOS. If your app
-must export on the Simulator during development, leave the overlays out of
-Simulator builds:
+**Workaround:** export on a newer Simulator, a device or macOS. If your app must export
+on an older Simulator during development, leave the overlays out there:
 
 ```swift
 var video = Video { VideoClip(url: clipURL) }

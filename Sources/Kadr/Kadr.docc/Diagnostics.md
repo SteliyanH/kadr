@@ -5,7 +5,7 @@ Find out what will make an export differ from what you asked for, before renderi
 ## Overview
 
 AVFoundation fails late and quietly. A 60 fps clip becomes 30 fps without a word, an HDR
-clip comes out SDR, and an export on the iOS Simulator with an overlay throws only after
+clip comes out SDR, and an export with an overlay on an older iOS Simulator throws only after
 everything else has been built. All of it can be known before rendering, from the
 composition and its sources' metadata. ``Video/diagnose()`` reports it, each with a fix:
 
@@ -36,7 +36,7 @@ read is itself a diagnostic.
 | Kind | Severity | When |
 |---|---|---|
 | ``Diagnostic/Kind/unreadableSource`` | error | A `VideoClip`'s file is missing, isn't a file URL, has no video track, or can't be read |
-| ``Diagnostic/Kind/overlaysOnSimulator`` | error | Overlays or a watermark, on the iOS Simulator. See <doc:KnownPlatformIssues>. |
+| ``Diagnostic/Kind/overlaysOnSimulator`` | error | Overlays or a watermark, on an iOS Simulator before 27.0. See <doc:KnownPlatformIssues>. |
 | ``Diagnostic/Kind/frameRateDowngrade`` | warning | A source shows more frames a second than the preset exports, after speed: a 60 fps clip at `.speed(0.5)` fits a 30 fps export |
 | ``Diagnostic/Kind/variableFrameRate`` | warning | A source's frames aren't evenly spaced, as a phone records in low light |
 | ``Diagnostic/Kind/hdrToSDR`` | warning | A source is HDR (HLG or PQ). kadr exports SDR, so it's converted. |

@@ -137,7 +137,7 @@ struct OverlayRenderableTests {
         #expect(try colour(image, x: image.width / 2, y: image.height / 2) == .white)
     }
 
-    @Test(.enabled(if: !ExportEngine.isIOSSimulator, "Core Animation overlays don't export on the iOS Simulator"))
+    @Test(.enabled(if: !ExportEngine.isOldIOSSimulator, "Core Animation overlays don't export on iOS Simulators before 27.0"))
     func itGoesAlongsideBuiltInOverlays() async throws {
         let red = try await redClip()
         let url = try await export(Video { VideoClip(url: red) }
@@ -169,10 +169,10 @@ struct OverlayRenderableTests {
 
     @Test func diagnose() async throws {
         let red = try await redClip()
-        let unknown = await Video { VideoClip(url: red) }.overlay(Mystery()).preset(preset).diagnose(onIOSSimulator: false)
+        let unknown = await Video { VideoClip(url: red) }.overlay(Mystery()).preset(preset).diagnose(onOldIOSSimulator: false)
         #expect(unknown.map(\.kind) == [.unsupportedOverlay])
         // A renderable overlay doesn't crash the Simulator, so it isn't reported there.
-        let simulator = await Video { VideoClip(url: red) }.overlay(Box()).preset(preset).diagnose(onIOSSimulator: true)
+        let simulator = await Video { VideoClip(url: red) }.overlay(Box()).preset(preset).diagnose(onOldIOSSimulator: true)
         #expect(simulator.isEmpty)
     }
 }

@@ -3,16 +3,15 @@ import Foundation
 @testable import Kadr
 import CoreGraphics
 
-/// On the iOS Simulator, exporting with overlays used to kill the app: Core Animation
-/// wraps AVFoundation's `malloc`-backed frames in an IOSurface and libxpc traps with
-/// "Attempt to pass a malloc(3)ed region to xpc_shmem_create()". The engine now
-/// refuses such an export with an error. See the Known Platform Issues article.
+/// On an iOS Simulator before 27.0, exporting with overlays is refused with an error:
+/// Core Animation can kill the app there, and that can't be caught. See the Known
+/// Platform Issues article.
 struct SimulatorOverlayExportTests {
 
     // MARK: - Decision (runs everywhere)
 
-    @Test func overlayExportIsRefusedOnTheIOSSimulator() throws {
-        let error = try #require(ExportEngine.simulatorOverlayError(hasOverlays: true, onIOSSimulator: true))
+    @Test func overlayExportIsRefusedOnAnOldIOSSimulator() throws {
+        let error = try #require(ExportEngine.simulatorOverlayError(hasOverlays: true, onOldIOSSimulator: true))
         guard case .exportFailed(let underlying) = error else {
             Issue.record("expected .exportFailed, got \(error)")
             return
@@ -22,17 +21,17 @@ struct SimulatorOverlayExportTests {
         #expect(message.contains("Known Platform Issues"))
     }
 
-    @Test func exportWithoutOverlaysIsAllowedOnTheIOSSimulator() {
-        #expect(ExportEngine.simulatorOverlayError(hasOverlays: false, onIOSSimulator: true) == nil)
+    @Test func exportWithoutOverlaysIsAllowedOnAnOldIOSSimulator() {
+        #expect(ExportEngine.simulatorOverlayError(hasOverlays: false, onOldIOSSimulator: true) == nil)
     }
 
     @Test func overlayExportIsAllowedElsewhere() {
-        #expect(ExportEngine.simulatorOverlayError(hasOverlays: true, onIOSSimulator: false) == nil)
+        #expect(ExportEngine.simulatorOverlayError(hasOverlays: true, onOldIOSSimulator: false) == nil)
     }
 
-    // MARK: - Export (iOS Simulator only)
+    // MARK: - Export (old iOS Simulators only)
 
-    @Test(.enabled(if: ExportEngine.isIOSSimulator, "Only the iOS Simulator refuses overlay exports"))
+    @Test(.enabled(if: ExportEngine.isOldIOSSimulator, "Only iOS Simulators before 27.0 refuse overlay exports"))
     func overlayExportThrowsInsteadOfCrashing() async throws {
         let size = CGSize(width: 64, height: 64)
         let context = try #require(CGContext(

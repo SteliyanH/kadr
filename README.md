@@ -48,7 +48,7 @@ let url = try await video.export(to: outputURL)
 ## Quick Start
 
 This needs no media files: `SampleMedia` draws its own frames. There are no
-overlays either, so it also runs in the iOS Simulator.
+overlays either, so it runs in any iOS Simulator.
 
 ```swift
 import Kadr
@@ -84,9 +84,9 @@ Or in Xcode: **File › Add Package Dependencies…** and enter the repository U
 visionOS 1. Xcode 16 cannot build kadr: the image types it stores are only
 `Sendable` in the Xcode 26 SDKs.
 
-> **Known issue: overlays in the iOS Simulator.** Exports with text or image
-> overlays throw on the iOS Simulator, because Core Animation export is broken
-> there. They work on devices and on macOS. Details and workarounds:
+> **Known issue: overlays in older iOS Simulators.** Exports with text or image
+> overlays throw on iOS Simulators before 27.0. They work on newer ones, on
+> devices and on macOS. Details and workarounds:
 > [Known Platform Issues](https://swiftpackageindex.com/SteliyanH/kadr/documentation/kadr/knownplatformissues).
 
 ## Recipes

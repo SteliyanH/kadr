@@ -82,7 +82,7 @@ struct DiagnoseTests {
 
     /// Expects `video` to have nothing to report, printing what it found if it does.
     private func expectNothing(_ video: Video, sourceLocation: SourceLocation = #_sourceLocation) async {
-        let found = await video.diagnose(onIOSSimulator: false)
+        let found = await video.diagnose(onOldIOSSimulator: false)
         #expect(found.isEmpty, "\(found.map(\.description))", sourceLocation: sourceLocation)
     }
 
@@ -102,7 +102,7 @@ struct DiagnoseTests {
 
     @Test func missingFile() async throws {
         let video = Video { VideoClip(url: URL(fileURLWithPath: "/nonexistent/clip.mov")) }.preset(preset)
-        let diagnostics = await video.diagnose(onIOSSimulator: false)
+        let diagnostics = await video.diagnose(onOldIOSSimulator: false)
         #expect(kinds(diagnostics) == [.unreadableSource])
         #expect(diagnostics.first?.severity == .error)
         #expect(diagnostics.first?.clip == ClipReference(id: nil, path: [0]))
@@ -110,13 +110,13 @@ struct DiagnoseTests {
 
     @Test func remoteURL() async throws {
         let video = Video { VideoClip(url: URL(string: "https://example.com/clip.mov")!) }.preset(preset)
-        #expect(kinds(await video.diagnose(onIOSSimulator: false)) == [.unreadableSource])
+        #expect(kinds(await video.diagnose(onOldIOSSimulator: false)) == [.unreadableSource])
     }
 
     @Test func audioOnlyFile() async throws {
         let wav = try #require(Bundle.module.url(forResource: "sample", withExtension: "wav"))
         let video = Video { VideoClip(url: wav) }.preset(preset)
-        let diagnostics = await video.diagnose(onIOSSimulator: false)
+        let diagnostics = await video.diagnose(onOldIOSSimulator: false)
         #expect(kinds(diagnostics) == [.unreadableSource])
         #expect(diagnostics.first?.message.contains("no video track") == true)
     }
@@ -125,13 +125,13 @@ struct DiagnoseTests {
         let text = FileManager.default.temporaryDirectory.appendingPathComponent("diagnose_\(UUID().uuidString).mov")
         try Data("not a movie".utf8).write(to: text)
         let video = Video { VideoClip(url: text) }.preset(preset)
-        #expect(kinds(await video.diagnose(onIOSSimulator: false)) == [.unreadableSource])
+        #expect(kinds(await video.diagnose(onOldIOSSimulator: false)) == [.unreadableSource])
     }
 
     @Test func overlaysOnTheSimulator() async throws {
         let clip = try await movie(times: frames(fps: 30))
         let video = Video { VideoClip(url: clip) }.preset(preset).overlay(TextOverlay("Hi"))
-        let simulator = await video.diagnose(onIOSSimulator: true)
+        let simulator = await video.diagnose(onOldIOSSimulator: true)
         #expect(kinds(simulator) == [.overlaysOnSimulator])
         #expect(simulator.first?.severity == .error)
         #expect(simulator.first?.clip == nil)
@@ -140,7 +140,7 @@ struct DiagnoseTests {
 
     @Test func sixtyFPSSourceInAThirtyFPSExport() async throws {
         let clip = try await movie(times: frames(fps: 60))
-        let diagnostics = await Video { VideoClip(url: clip) }.preset(preset).diagnose(onIOSSimulator: false)
+        let diagnostics = await Video { VideoClip(url: clip) }.preset(preset).diagnose(onOldIOSSimulator: false)
         #expect(kinds(diagnostics) == [.frameRateDowngrade], "\(diagnostics.map(\.description))")
         #expect(diagnostics.first?.severity == .warning)
         #expect(diagnostics.first?.fix?.contains("frameRate: 60") == true)
@@ -160,7 +160,7 @@ struct DiagnoseTests {
 
     @Test func variableFrameRate() async throws {
         let clip = try await movie(times: variableFrames)
-        let diagnostics = await Video { VideoClip(url: clip) }.preset(preset).diagnose(onIOSSimulator: false)
+        let diagnostics = await Video { VideoClip(url: clip) }.preset(preset).diagnose(onOldIOSSimulator: false)
         #expect(kinds(diagnostics) == [.variableFrameRate])
         #expect(diagnostics.first?.severity == .warning)
     }
@@ -174,7 +174,7 @@ struct DiagnoseTests {
 
     @Test func hlgSource() async throws {
         let clip = try await movie(times: frames(fps: 30), hlg: true)
-        let diagnostics = await Video { VideoClip(url: clip) }.preset(preset).diagnose(onIOSSimulator: false)
+        let diagnostics = await Video { VideoClip(url: clip) }.preset(preset).diagnose(onOldIOSSimulator: false)
         #expect(kinds(diagnostics) == [.hdrToSDR])
         #expect(diagnostics.first?.message.contains("HLG") == true)
     }
@@ -193,7 +193,7 @@ struct DiagnoseTests {
     @Test func differentShapeIsCropped() async throws {
         let clip = try await movie(times: frames(fps: 30))     // 160×96, landscape
         let portrait: Preset = .custom(width: 96, height: 160, frameRate: 30, codec: .h264)
-        let diagnostics = await Video { VideoClip(url: clip) }.preset(portrait).diagnose(onIOSSimulator: false)
+        let diagnostics = await Video { VideoClip(url: clip) }.preset(portrait).diagnose(onOldIOSSimulator: false)
         #expect(kinds(diagnostics) == [.aspectFillCrop])
         #expect(diagnostics.first?.severity == .info)
 
@@ -232,7 +232,7 @@ struct DiagnoseTests {
                 VideoClip(url: URL(fileURLWithPath: "/nonexistent/b.mov")).id("b")   // [3, 1] error
             }
         }.preset(preset)
-        let diagnostics = await video.diagnose(onIOSSimulator: false)
+        let diagnostics = await video.diagnose(onOldIOSSimulator: false)
         #expect(kinds(diagnostics) == [.unreadableSource, .frameRateDowngrade])
         #expect(diagnostics.map(\.clip?.path) == [[3, 1], [2]])
         #expect(diagnostics.first?.clip?.description == "\"b\" [3].clips[1]")
@@ -244,7 +244,7 @@ struct DiagnoseTests {
             VideoClip(url: sixty).trimmed(to: 0...0.5)
             VideoClip(url: sixty).trimmed(to: 0.5...1)
         }.preset(preset)
-        let diagnostics = await video.diagnose(onIOSSimulator: false)
+        let diagnostics = await video.diagnose(onOldIOSSimulator: false)
         #expect(kinds(diagnostics) == [.frameRateDowngrade])
         #expect(diagnostics.first?.clip?.path == [0])
     }
@@ -260,6 +260,6 @@ struct DiagnoseTests {
     @Test func publicEntryPointMatchesThisPlatform() async throws {
         let clip = try await movie(times: frames(fps: 30))
         let video = Video { VideoClip(url: clip) }.preset(preset).overlay(TextOverlay("Hi"))
-        #expect(await video.diagnose() == video.diagnose(onIOSSimulator: ExportEngine.isIOSSimulator))
+        #expect(await video.diagnose() == video.diagnose(onOldIOSSimulator: ExportEngine.isOldIOSSimulator))
     }
 }
