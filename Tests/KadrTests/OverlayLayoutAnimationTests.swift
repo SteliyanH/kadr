@@ -154,12 +154,12 @@ struct OverlayLayoutAnimationTests {
             ImageOverlay(PlatformImage())
                 .position(.center, animation: posAnim)
         ]
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: overlays,
             renderSize: CGSize(width: 1080, height: 1920),
             compositionDuration: CMTime(seconds: 5, preferredTimescale: 600)
         )
-        let overlayLayer = tree.parent.sublayers?.last
+        let overlayLayer = tree.sublayers?.last
         #expect(overlayLayer?.animation(forKey: "kadr.positionAnimation") != nil)
         // No size animation declared, so no bounds.size keyframes attached.
         #expect(overlayLayer?.animation(forKey: "kadr.sizeAnimation") == nil)
@@ -174,12 +174,12 @@ struct OverlayLayoutAnimationTests {
             ImageOverlay(PlatformImage())
                 .size(.normalized(width: 0.2, height: 0.2), animation: sizeAnim)
         ]
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: overlays,
             renderSize: CGSize(width: 1080, height: 1920),
             compositionDuration: CMTime(seconds: 5, preferredTimescale: 600)
         )
-        let overlayLayer = tree.parent.sublayers?.last
+        let overlayLayer = tree.sublayers?.last
         // Size animation also implies position animation (the resolved frame's center
         // shifts as size grows around the anchor).
         #expect(overlayLayer?.animation(forKey: "kadr.positionAnimation") != nil)
@@ -190,12 +190,12 @@ struct OverlayLayoutAnimationTests {
         let overlays: [any Overlay] = [
             ImageOverlay(PlatformImage()).position(.topRight)
         ]
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: overlays,
             renderSize: CGSize(width: 1080, height: 1920),
             compositionDuration: CMTime(seconds: 3, preferredTimescale: 600)
         )
-        let overlayLayer = tree.parent.sublayers?.last
+        let overlayLayer = tree.sublayers?.last
         #expect(overlayLayer?.animation(forKey: "kadr.positionAnimation") == nil)
         #expect(overlayLayer?.animation(forKey: "kadr.sizeAnimation") == nil)
     }

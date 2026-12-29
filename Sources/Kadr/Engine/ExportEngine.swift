@@ -220,23 +220,15 @@ internal enum ExportEngine {
                         }
 
                         if let videoComposition = baseComposition {
-                            // If overlays were provided, attach a CALayer animation tool.
-                            // The CALayer tree must be built fresh per export — AVFoundation
-                            // takes ownership and an instance can't be shared.
                             // When crop is set, overlays render in the cropped (post-crop)
-                            // render space, so the parent layer matches the cropped renderSize.
+                            // render space, so their layer matches the cropped renderSize.
                             if !config.overlays.isEmpty {
-                                let renderSize = cropRect?.size ?? config.preset.resolution
-                                let tree = OverlayRenderer.buildLayerTree(
-                                    overlays: config.overlays,
-                                    renderSize: renderSize,
-                                    compositionDuration: config.composition.duration
+                                attachOverlays(
+                                    config.overlays,
+                                    to: videoComposition,
+                                    of: config.composition,
+                                    renderSize: cropRect?.size ?? config.preset.resolution
                                 )
-                                videoComposition.animationTool = AVVideoCompositionCoreAnimationTool(
-                                    postProcessingAsVideoLayer: tree.videoLayer,
-                                    in: tree.parent
-                                )
-                                avoidIdentityTransforms(in: videoComposition)
                             }
                             exportSession.videoComposition = videoComposition
                         }
@@ -273,62 +265,45 @@ internal enum ExportEngine {
         }
     }
 
-    /// The transform that stands in for identity under an animation tool: a shift of
-    /// 1/1024 px, far below anything a resampler can show.
-    static let identityStandIn = CGAffineTransform(translationX: 1.0 / 1024, y: 0)
-
-    /// Replaces every identity transform in `videoComposition`'s layer instructions with
-    /// ``identityStandIn``, including the implicit identity before a layer's first
-    /// explicit transform. Opacity and crop ramps are left untouched.
+    /// Draws `overlays` on top of `videoComposition`, as a track of their own.
     ///
-    /// Works around an AVFoundation bug. When a layer instruction's transform is exactly
-    /// identity and the source frame matches `renderSize`, AVFoundation hands the decoded
-    /// frame straight to `AVVideoCompositionCoreAnimationTool`, and for some sizes the
-    /// video layer then renders solid white — e.g. 320×320, 560×560 and 640×320 on macOS
-    /// 27.0.1, while 600×600, 640×640 and 320×640 are fine. It reproduces with plain
-    /// AVFoundation and no Kadr code. Any non-identity transform takes the regular
-    /// compositing path, so the stand-in avoids it at no visible cost. Only applied when
-    /// an animation tool is attached; without one, the identity fast path works.
-    static func avoidIdentityTransforms(in videoComposition: AVMutableVideoComposition) {
+    /// Core Animation renders only the overlays, into frames with alpha that AVFoundation
+    /// hands over under an unused track ID, and the compositor draws that track last.
+    /// The other way to use the animation tool, `postProcessingAsVideoLayer:in:`, puts the
+    /// video itself through Core Animation, which changes it: every frame came out
+    /// brighter (luma 126 became 141), and solid white when a custom compositor made the
+    /// frames, or for some render sizes with an identity layer transform. It reproduces
+    /// with plain AVFoundation, and setting the composition's colour properties doesn't
+    /// help.
+    ///
+    /// The layer tree is built fresh per export: AVFoundation takes ownership of it.
+    static func attachOverlays(
+        _ overlays: [any Overlay],
+        to videoComposition: AVMutableVideoComposition,
+        of composition: AVComposition,
+        renderSize: CGSize
+    ) {
+        let trackID = composition.unusedTrackID()
+        videoComposition.animationTool = AVVideoCompositionCoreAnimationTool(
+            additionalLayer: OverlayRenderer.buildLayer(
+                overlays: overlays,
+                renderSize: renderSize,
+                compositionDuration: composition.duration
+            ),
+            asTrackID: trackID
+        )
         for case let instruction as AVMutableVideoCompositionInstruction in videoComposition.instructions {
-            for case let layer as AVMutableVideoCompositionLayerInstruction in instruction.layerInstructions {
-                replaceIdentityTransforms(in: layer)
-            }
-            // Reassign in case the composition copied the layer instructions on set.
-            instruction.layerInstructions = instruction.layerInstructions
-        }
-        videoComposition.instructions = videoComposition.instructions
-    }
-
-    private static func replaceIdentityTransforms(in layer: AVMutableVideoCompositionLayerInstruction) {
-        func standIn(_ t: CGAffineTransform) -> CGAffineTransform { t.isIdentity ? identityStandIn : t }
-
-        // Collect first, then rewrite: setting a transform (or ramp) at an existing time
-        // replaces that entry, so the rewrite keeps the same ramp layout.
-        var ramps: [(start: CGAffineTransform, end: CGAffineTransform, range: CMTimeRange)] = []
-        var time = CMTime.zero
-        while ramps.count < 100_000 {
-            var start = CGAffineTransform.identity, end = CGAffineTransform.identity
-            var range = CMTimeRange.invalid
-            guard layer.getTransformRamp(for: time, start: &start, end: &end, timeRange: &range),
-                  range.isValid else { break }
-            ramps.append((start, end, range))
-            // A query returns the ramp at or after `time`; stop at the open-ended last one.
-            guard range.end.isNumeric, CMTimeCompare(range.end, time) > 0 else { break }
-            time = range.end
-        }
-
-        // Before the first explicit transform a layer is identity.
-        if ramps.first.map({ CMTimeCompare($0.range.start, .zero) > 0 }) ?? true {
-            layer.setTransform(identityStandIn, at: .zero)
-        }
-        for ramp in ramps where ramp.start.isIdentity || ramp.end.isIdentity {
-            if ramp.start == ramp.end {
-                layer.setTransform(standIn(ramp.start), at: ramp.range.start)
+            if let instruction = instruction as? KadrVideoCompositionInstruction {
+                instruction.overlayTrackID = trackID
             } else {
-                layer.setTransformRamp(fromStart: standIn(ramp.start), toEnd: standIn(ramp.end), timeRange: ramp.range)
+                // Layer instructions list the top layer first.
+                let layer = AVMutableVideoCompositionLayerInstruction()
+                layer.trackID = trackID
+                instruction.layerInstructions.insert(layer, at: 0)
             }
         }
+        // Reassign in case the composition copied its instructions on set.
+        videoComposition.instructions = videoComposition.instructions
     }
 
     private static func estimateTimeRemaining(progress: Double, startTime: Date) -> TimeInterval? {

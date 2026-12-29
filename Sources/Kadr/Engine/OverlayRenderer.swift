@@ -9,39 +9,23 @@ import UIKit
 import AppKit
 #endif
 
-/// Builds the CALayer tree required by `AVVideoCompositionCoreAnimationTool`.
-///
-/// Tree shape:
-/// ```
-/// parent (renderSize)
-/// ├── videoLayer (renderSize, where the video is drawn)
-/// └── overlay sublayers (added on top, in declaration order)
-/// ```
+/// Builds the layer `AVVideoCompositionCoreAnimationTool` renders the overlays from: one
+/// the size of the frame, clear, with a sublayer per overlay in declaration order. The
+/// video isn't in it; see `ExportEngine.attachOverlays`.
 internal enum OverlayRenderer {
 
-    struct LayerTree {
-        let parent: CALayer
-        let videoLayer: CALayer
-    }
-
-    /// Build a parent + video layer with each overlay placed as a sublayer.
+    /// Build a frame-sized layer with each overlay placed as a sublayer.
     ///
     /// `compositionDuration` is the total composition duration in `CMTime` — required to
     /// drive ``Overlay/visibilityRange`` timing animations. Pass `composition.duration`.
-    static func buildLayerTree(
+    static func buildLayer(
         overlays: [any Overlay],
         renderSize: CGSize,
         compositionDuration: CMTime = .zero
-    ) -> LayerTree {
-        let bounds = CGRect(origin: .zero, size: renderSize)
-
+    ) -> CALayer {
         let parent = CALayer()
-        parent.frame = bounds
+        parent.frame = CGRect(origin: .zero, size: renderSize)
         parent.isGeometryFlipped = true  // CALayer defaults bottom-up; flip to top-left origin
-
-        let videoLayer = CALayer()
-        videoLayer.frame = bounds
-        parent.addSublayer(videoLayer)
 
         // v0.13: a single image / sticker overlay otherwise resolves its `CGImage`
         // three times (once for natural-size frame resolution, twice inside
@@ -118,7 +102,7 @@ internal enum OverlayRenderer {
             parent.addSublayer(host)
         }
 
-        return LayerTree(parent: parent, videoLayer: videoLayer)
+        return parent
     }
 
     /// Apply position / size keyframe animations to an overlay's CALayer. Samples the
@@ -355,13 +339,11 @@ internal enum OverlayRenderer {
         // bump this further but 2x is a sensible default that won't over-allocate.
         layer.contentsScale = 2.0
         // Draw the text into the layer's contents now. CATextLayer draws lazily, and
-        // on macOS nothing triggers that draw before AVVideoCompositionCoreAnimationTool
-        // renders the tree, so the text came out blank (issue #202). Text animations
-        // only touch opacity / position / transform, so drawing once up front is
-        // enough. Other platforms already render text and are left as they were.
-        #if os(macOS)
+        // nothing is sure to trigger that draw before AVVideoCompositionCoreAnimationTool
+        // renders the tree: on macOS (issue #202) and in the iOS Simulator the text came
+        // out blank. Text animations only touch opacity / position / transform, so
+        // drawing once up front is enough.
         layer.display()
-        #endif
         return layer
     }
 
@@ -465,7 +447,7 @@ internal enum OverlayRenderer {
 
     /// Per-build memoization of `PlatformImage` → `CGImage`. Keyed by object identity;
     /// the extraction is deterministic per image, so reusing the result within a single
-    /// `buildLayerTree` pass produces byte-identical output. Created fresh per build and
+    /// `buildLayer` pass produces byte-identical output. Created fresh per build and
     /// never shared across exports, so it holds no cross-composition state. v0.13.
     private final class CGImageCache {
         private var store: [ObjectIdentifier: CGImage?] = [:]

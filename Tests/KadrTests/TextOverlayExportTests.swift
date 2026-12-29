@@ -124,8 +124,9 @@ struct TextOverlayExportTests {
 
     /// At some render sizes (320×320, 560×560, 640×320 on macOS 27.0.1) an identity layer
     /// transform made AVFoundation hand the source frame straight to the animation tool,
-    /// and the video layer rendered solid white under any overlay. Each composition path
-    /// builds its own layer instructions, so all three are covered.
+    /// and the video layer rendered solid white under any overlay. The video no longer
+    /// goes through the tool. Each composition path builds its own layer instructions, so
+    /// all three are covered; `OverlayExportColourTests` covers the custom compositor.
     @Test(.disabled(if: TestEnvironment.overlayExportsUnsupported, TestEnvironment.overlayExportsUnsupportedReason), arguments: [(320, 320), (560, 560), (640, 320)], Shape.allCases)
     func overlayExportKeepsTheVideo(size: (Int, Int), shape: Shape) async throws {
         let (w, h) = size
@@ -159,34 +160,6 @@ struct TextOverlayExportTests {
         let expected = 32.0 * 32.0 / Double(w * h)
         let fraction = try await brightFraction(of: url, at: 0.25)
         #expect(fraction > expected * 0.5 && fraction < expected * 2, "bright fraction \(fraction), expected ≈ \(expected)")
-    }
-
-    @Test func identityStandInLeavesOtherTransformsAndOpacityAlone() throws {
-        let track = try #require(AVMutableComposition().addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid))
-        let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
-        let second = CMTime(seconds: 1, preferredTimescale: 600)
-        let moved = CGAffineTransform(translationX: 10, y: 0)
-        layer.setTransform(moved, at: second)        // identity before 1s is implicit
-        layer.setOpacity(0.5, at: .zero)
-
-        let instruction = AVMutableVideoCompositionInstruction()
-        instruction.timeRange = CMTimeRange(start: .zero, duration: CMTime(seconds: 2, preferredTimescale: 600))
-        instruction.layerInstructions = [layer]
-        let composition = AVMutableVideoComposition()
-        composition.instructions = [instruction]
-
-        ExportEngine.avoidIdentityTransforms(in: composition)
-
-        let rewritten = try #require((composition.instructions.first as? AVVideoCompositionInstruction)?.layerInstructions.first)
-        var start = CGAffineTransform.identity, end = CGAffineTransform.identity, range = CMTimeRange.invalid
-        #expect(rewritten.getTransformRamp(for: .zero, start: &start, end: &end, timeRange: &range))
-        #expect(start == ExportEngine.identityStandIn)
-        #expect(range.end == second)
-        #expect(rewritten.getTransformRamp(for: second, start: &start, end: &end, timeRange: &range))
-        #expect(start == moved)
-        var opacity: Float = 0, endOpacity: Float = 0, opacityRange = CMTimeRange.invalid
-        #expect(rewritten.getOpacityRamp(for: .zero, startOpacity: &opacity, endOpacity: &endOpacity, timeRange: &opacityRange))
-        #expect(opacity == 0.5)
     }
 
     @Test(.disabled(if: TestEnvironment.overlayExportsUnsupported, TestEnvironment.overlayExportsUnsupportedReason)) func strokedTextOverlayReachesTheExport() async throws {
