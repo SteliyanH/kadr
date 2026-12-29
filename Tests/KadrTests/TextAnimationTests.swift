@@ -137,25 +137,25 @@ struct TextAnimationTests {
             TextOverlay("Hello").animation(.fadeIn(duration: 1.0))
         ]
         let renderSize = CGSize(width: 1080, height: 1920)
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: overlays,
             renderSize: renderSize,
             compositionDuration: CMTime(seconds: 5, preferredTimescale: 600)
         )
         // parent has [videoLayer, textOverlayLayer]
-        #expect(tree.parent.sublayers?.count == 2)
-        let textLayer = tree.parent.sublayers?.last
+        #expect(tree.sublayers?.count == 1)
+        let textLayer = tree.sublayers?.last
         // Should have at least one of our keyed animations attached.
         #expect(textLayer?.animation(forKey: "kadr.textAnimation.0") != nil)
     }
 
     @Test @MainActor func staticTextOverlayHasNoTextAnimationAttached() {
         let overlays: [any Overlay] = [TextOverlay("Hello")]
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: overlays,
             renderSize: CGSize(width: 1080, height: 1920)
         )
-        let textLayer = tree.parent.sublayers?.last
+        let textLayer = tree.sublayers?.last
         #expect(textLayer?.animation(forKey: "kadr.textAnimation.0") == nil)
     }
 }

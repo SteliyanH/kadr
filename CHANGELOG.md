@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed
+
+- **An overlay no longer brightens the whole video.** Exporting with any text, image or
+  sticker overlay, or a watermark, lightened every frame: a mid grey of 139 came out as
+  156. The video now looks the same with overlays as without. Overlays themselves come
+  out slightly less bright than before, matching the same image used as a clip.
+- **Effects and overlays work together.** A video with an overlay and a filter, an
+  effect, a blend mode or anything else drawn by kadr's compositor could export as a
+  solid white frame with only the overlay visible.
+
 ## [1.6.1] - 2026-12-28
 
 ### Fixed

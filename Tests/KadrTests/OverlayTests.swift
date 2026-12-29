@@ -77,42 +77,40 @@ struct OverlayTests {
 
     // MARK: - Engine — layer-tree shape
 
-    @Test func layerTreeHasParentVideoAndOverlaySublayers() throws {
+    @Test func layerHasASublayerPerOverlay() throws {
         let img = try loadTestImage()
         let overlays = [
             ImageOverlay(img).position(.topLeft).id("one"),
             ImageOverlay(img).position(.bottomRight).id("two"),
         ]
         let renderSize = CGSize(width: 1080, height: 1920)
-        let tree = OverlayRenderer.buildLayerTree(overlays: overlays, renderSize: renderSize)
+        let tree = OverlayRenderer.buildLayer(overlays: overlays, renderSize: renderSize)
 
-        #expect(tree.parent.bounds == CGRect(origin: .zero, size: renderSize))
-        // sublayers: video + 2 overlays
-        #expect(tree.parent.sublayers?.count == 3)
-        // Video layer is the first sublayer
-        #expect(tree.parent.sublayers?[0] === tree.videoLayer)
+        #expect(tree.bounds == CGRect(origin: .zero, size: renderSize))
+        // Only the overlays: the video is never put through Core Animation.
+        #expect(tree.sublayers?.count == 2)
         // LayerID propagates to the CALayer.name
-        #expect(tree.parent.sublayers?[1].name == "one")
-        #expect(tree.parent.sublayers?[2].name == "two")
+        #expect(tree.sublayers?[0].name == "one")
+        #expect(tree.sublayers?[1].name == "two")
     }
 
     @Test func overlayWithoutIDHasNilLayerName() throws {
         let img = try loadTestImage()
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: [ImageOverlay(img)],
             renderSize: CGSize(width: 1080, height: 1080)
         )
-        let overlayLayer = tree.parent.sublayers?[1]
+        let overlayLayer = tree.sublayers?[0]
         #expect(overlayLayer?.name == nil)
     }
 
     @Test func opacityAppliedToLayer() throws {
         let img = try loadTestImage()
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: [ImageOverlay(img).opacity(0.5)],
             renderSize: CGSize(width: 1080, height: 1080)
         )
-        let overlayLayer = tree.parent.sublayers?[1]
+        let overlayLayer = tree.sublayers?[0]
         #expect(overlayLayer?.opacity == 0.5)
     }
 
@@ -122,12 +120,12 @@ struct OverlayTests {
         // to 0 so it stays hidden outside the animated window.
         let img = try loadTestImage()
         let total = CMTime(seconds: 10, preferredTimescale: 600)
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: [ImageOverlay(img).visible(during: 2.0...5.0)],
             renderSize: CGSize(width: 1080, height: 1080),
             compositionDuration: total
         )
-        let overlayLayer = try #require(tree.parent.sublayers?[1])
+        let overlayLayer = try #require(tree.sublayers?[0])
         #expect(overlayLayer.opacity == 0)
         let anim = try #require(overlayLayer.animation(forKey: "kadr.visibilityRange") as? CAKeyframeAnimation)
         #expect(anim.duration == 10.0)
@@ -139,19 +137,19 @@ struct OverlayTests {
 
     @Test func noVisibilityRangeMeansNoAnimationAndFullOpacity() throws {
         let img = try loadTestImage()
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: [ImageOverlay(img)],
             renderSize: CGSize(width: 1080, height: 1080),
             compositionDuration: CMTime(seconds: 10, preferredTimescale: 600)
         )
-        let overlayLayer = try #require(tree.parent.sublayers?[1])
+        let overlayLayer = try #require(tree.sublayers?[0])
         #expect(overlayLayer.opacity == 1.0)
         #expect(overlayLayer.animation(forKey: "kadr.visibilityRange") == nil)
     }
 
     @Test func explicitSizeUsedWhenProvided() throws {
         let img = try loadTestImage()
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: [
                 ImageOverlay(img)
                     .position(.center)
@@ -160,7 +158,7 @@ struct OverlayTests {
             ],
             renderSize: CGSize(width: 1080, height: 1920)
         )
-        let overlayLayer = tree.parent.sublayers?[1]
+        let overlayLayer = tree.sublayers?[0]
         // Centered at (540, 960) with size 200x100 → origin at (440, 910)
         #expect(overlayLayer?.frame == CGRect(x: 440, y: 910, width: 200, height: 100))
     }
@@ -168,21 +166,21 @@ struct OverlayTests {
     // MARK: - v0.13 CGImage coalescing
 
     @Test func sharedImageInstanceReusesSingleCGImage() throws {
-        // v0.13: buildLayerTree resolves a PlatformImage to its CGImage once per build
+        // v0.13: buildLayer resolves a PlatformImage to its CGImage once per build
         // and reuses it. Two overlays backed by the *same* image instance must therefore
         // carry the identical CGImage object as layer contents — proving the extraction
         // was coalesced rather than repeated (on AppKit each cgImage(forProposedRect:)
         // call otherwise hands back a fresh object).
         let img = try loadTestImage()
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: [
                 ImageOverlay(img).position(.topLeft),
                 ImageOverlay(img).position(.bottomRight),
             ],
             renderSize: CGSize(width: 1080, height: 1920)
         )
-        let first = try #require(tree.parent.sublayers?[1].contents) as! CGImage
-        let second = try #require(tree.parent.sublayers?[2].contents) as! CGImage
+        let first = try #require(tree.sublayers?[0].contents) as! CGImage
+        let second = try #require(tree.sublayers?[1].contents) as! CGImage
         #expect(first === second)
     }
 
@@ -190,7 +188,7 @@ struct OverlayTests {
         // Regression for the v0.13 single-resolve change in makeImageLayer: contents are
         // still populated and contentsScale is still derived from the source pixel width.
         let img = try loadTestImage()
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: [
                 ImageOverlay(img)
                     .position(.center)
@@ -199,7 +197,7 @@ struct OverlayTests {
             ],
             renderSize: CGSize(width: 1080, height: 1920)
         )
-        let layer = try #require(tree.parent.sublayers?[1])
+        let layer = try #require(tree.sublayers?[0])
         let cg = try #require(layer.contents) as! CGImage
         #expect(layer.contentsScale == CGFloat(cg.width) / 200.0)
     }
@@ -291,13 +289,13 @@ struct OverlayTests {
     // MARK: - Engine — text-layer dispatch
 
     @Test func textOverlayProducesCATextLayer() {
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: [TextOverlay("hi").id("greeting")],
             renderSize: CGSize(width: 1080, height: 1920)
         )
-        // sublayers: video + 1 text overlay
-        #expect(tree.parent.sublayers?.count == 2)
-        let textLayer = tree.parent.sublayers?[1]
+        // sublayers: 1 text overlay
+        #expect(tree.sublayers?.count == 1)
+        let textLayer = tree.sublayers?[0]
         #expect(textLayer is CATextLayer)
         #expect(textLayer?.name == "greeting")
         #expect((textLayer as? CATextLayer)?.string as? String == "hi")
@@ -308,19 +306,19 @@ struct OverlayTests {
     @Test func textOverlayDefaultSizeFitsTheText() {
         let renderSize = CGSize(width: 1080, height: 1920)
         let overlay = TextOverlay("x").position(.topLeft).anchor(.topLeft)
-        let tree = OverlayRenderer.buildLayerTree(overlays: [overlay], renderSize: renderSize)
-        let textLayer = tree.parent.sublayers?[1] as? CATextLayer
+        let tree = OverlayRenderer.buildLayer(overlays: [overlay], renderSize: renderSize)
+        let textLayer = tree.sublayers?[0] as? CATextLayer
         #expect(textLayer?.frame == CGRect(origin: .zero, size: overlay.naturalSize(in: renderSize)))
         #expect((textLayer?.frame.width ?? .infinity) < renderSize.width / 4)
     }
 
     @Test func textOverlayStyleAppliesToLayer() {
         let style = TextStyle(fontSize: 100, alignment: .center, weight: .bold)
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: [TextOverlay("bold", style: style)],
             renderSize: CGSize(width: 1080, height: 1080)
         )
-        let textLayer = tree.parent.sublayers?[1] as? CATextLayer
+        let textLayer = tree.sublayers?[0] as? CATextLayer
         #expect(textLayer?.fontSize == 100)
         #expect(textLayer?.alignmentMode == .center)
     }
@@ -416,11 +414,11 @@ struct OverlayTests {
             .size(.pixels(width: 100, height: 100))
             .rotation(degrees: 45)
             .shadow(color: .black, radius: 10, offset: CGSize(width: 2, height: 4), opacity: 0.6)
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: [sticker],
             renderSize: CGSize(width: 1080, height: 1080)
         )
-        let layer = tree.parent.sublayers?[1]
+        let layer = tree.sublayers?[0]
         #expect(layer != nil)
         // Shadow propagated
         #expect(layer?.shadowRadius == 10)
@@ -434,11 +432,11 @@ struct OverlayTests {
 
     @Test func stickerWithoutShadowOrRotationRendersLikeImage() throws {
         let img = try loadTestImage()
-        let tree = OverlayRenderer.buildLayerTree(
+        let tree = OverlayRenderer.buildLayer(
             overlays: [StickerOverlay(img).size(.pixels(width: 50, height: 50))],
             renderSize: CGSize(width: 1080, height: 1080)
         )
-        let layer = tree.parent.sublayers?[1]
+        let layer = tree.sublayers?[0]
         #expect(layer?.shadowOpacity == 0)
         // Identity transform
         #expect(CATransform3DIsIdentity(layer?.transform ?? CATransform3DIdentity))

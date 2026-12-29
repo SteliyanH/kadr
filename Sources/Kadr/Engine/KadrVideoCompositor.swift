@@ -118,7 +118,7 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
         // transforms, opacity), as the built-in compositor would.
         var images: [CIImage] = []
         var drawnTrackIDs: [CMPersistentTrackID] = []
-        let trackIDs = (instruction?.requiredSourceTrackIDs ?? []).compactMap { $0 as? CMPersistentTrackID }
+        let trackIDs = instruction?.clipTrackIDs ?? []
         for trackID in trackIDs {
             // A run of clips with transitions is one layer, drawn where its first track sits.
             if let instruction, let group = instruction.transitionGroups.first(where: { $0.trackIDs.contains(trackID) }) {
@@ -188,6 +188,11 @@ internal final class KadrVideoCompositor: NSObject, AVVideoCompositing, @uncheck
         // Overlays drawn by code, over everything.
         for overlay in instruction?.overlays ?? [] {
             output = overlay.draw(over: output, at: request.compositionTime, renderSize: renderContext.size)
+        }
+
+        // Built-in overlays, rendered by Core Animation as a track of their own, on top.
+        if let trackID = instruction?.overlayTrackID, let pixelBuffer = request.sourceFrame(byTrackID: trackID) {
+            output = CIImage(cvPixelBuffer: pixelBuffer).composited(over: output)
         }
 
         // Render the result CIImage into a fresh CVPixelBuffer from the render pool.
@@ -281,6 +286,10 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
     /// Overlays drawn by code, last, in the order they were added. Added in 1.5.
     var overlays: [PreparedOverlay] = []
 
+    /// The track Core Animation renders the built-in overlays on, in an export that has
+    /// any. Drawn last, over `overlays`, and never given to the video's compositor.
+    var overlayTrackID: CMPersistentTrackID?
+
     /// Whether the video is exported with an alpha channel: where nothing is drawn
     /// stays clear, under transitions and effects too, instead of black. Added in 1.6.
     var isTransparent = false
@@ -312,10 +321,9 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
     /// from its two tracks. Added in 1.5.
     var transitionGroups: [TransitionGroup] = []
 
-    /// Track IDs whose source frames the custom compositor needs at request time.
-    /// Backing storage for the read-only base-class `requiredSourceTrackIDs` property;
-    /// set via ``setRequiredSourceTrackIDs(_:)``.
-    private var _requiredSourceTrackIDs: [NSValue] = []
+    /// The tracks the clips are on, in the order they're composited: later on top.
+    /// Set via ``setRequiredSourceTrackIDs(_:)``.
+    private(set) var clipTrackIDs: [CMPersistentTrackID] = []
 
     /// Override to declare we always composite — never pass a single source track
     /// through unmodified. The base class's property is read-only; override is the
@@ -331,10 +339,12 @@ internal final class KadrVideoCompositionInstruction: AVMutableVideoCompositionI
     /// Override to expose the stored required-track-IDs to AVFoundation. AVFoundation
     /// uses this list to schedule which source frames it must decode and pass into
     /// `AVAsynchronousVideoCompositionRequest`.
-    override var requiredSourceTrackIDs: [NSValue] { _requiredSourceTrackIDs }
+    override var requiredSourceTrackIDs: [NSValue] {
+        (clipTrackIDs + (overlayTrackID.map { [$0] } ?? [])).map { NSNumber(value: $0) }
+    }
 
     func setRequiredSourceTrackIDs(_ trackIDs: [CMPersistentTrackID]) {
-        _requiredSourceTrackIDs = trackIDs.map { NSNumber(value: $0) }
+        clipTrackIDs = trackIDs
     }
 
     // MARK: - Layer geometry
