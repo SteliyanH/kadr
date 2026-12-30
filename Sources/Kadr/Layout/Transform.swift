@@ -37,8 +37,8 @@ public struct Transform: Sendable, Equatable {
     /// Default: `.normalized(x: 0.5, y: 0.5)` — the canvas center.
     public var center: Position
 
-    /// Rotation around the pivot in radians. Positive values rotate counter-clockwise
-    /// (standard math convention). Default: `0`.
+    /// Rotation around the pivot in radians. Positive values rotate clockwise.
+    /// Default: `0`.
     public var rotation: Double
 
     /// Uniform scale around the pivot. `1.0` leaves the clip at its natural rendered
