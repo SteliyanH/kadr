@@ -25,10 +25,14 @@ struct LayerGeometry {
 
     let transforms: [Ramp<CGAffineTransform>]
     let opacities: [Ramp<Float>]
+    /// The part of the source that's drawn, in its stored pixels from the top left. Only
+    /// a slide sets one, and it holds for the whole of its instruction.
+    let crop: CGRect?
 
-    init(transforms: [Ramp<CGAffineTransform>], opacities: [Ramp<Float>]) {
+    init(transforms: [Ramp<CGAffineTransform>], opacities: [Ramp<Float>], crop: CGRect? = nil) {
         self.transforms = transforms
         self.opacities = opacities
+        self.crop = crop
     }
 
     init(_ layer: AVVideoCompositionLayerInstruction) {
@@ -44,6 +48,13 @@ struct LayerGeometry {
             guard layer.getOpacityRamp(for: time, startOpacity: &start, endOpacity: &end, timeRange: &range) else { return nil }
             return Ramp(start: start, end: end, range: range)
         }
+        let crops: [Ramp<CGRect>] = Self.walk { time in
+            var start = CGRect.infinite, end = CGRect.infinite
+            var range = CMTimeRange.invalid
+            guard layer.getCropRectangleRamp(for: time, startCropRectangle: &start, endCropRectangle: &end, timeRange: &range) else { return nil }
+            return Ramp(start: start, end: end, range: range)
+        }
+        crop = crops.last?.start
     }
 
     /// Collects every ramp in time order. A query returns the ramp at or after `time`,
@@ -107,7 +118,9 @@ struct LayerGeometry {
         let toBottomUp = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: renderSize.height)
         let transform = toTopDown.concatenating(transform(at: time)).concatenating(toBottomUp)
 
-        var placed = image
+        var source = image
+        if let crop { source = source.cropped(to: crop.applying(toTopDown)) }
+        var placed = source
             .transformed(by: transform, highQualityDownsample: true)
             .cropped(to: CGRect(origin: .zero, size: renderSize))
 

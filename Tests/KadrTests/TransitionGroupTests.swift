@@ -186,6 +186,28 @@ struct TransitionGroupTests {
         try await expectSameFrames(url, reference, at: [0.3, 0.7, 0.8, 0.9, 1.3])
     }
 
+    /// A clip wider than the frame is cut off at its edges as it slides away. The rest
+    /// of it used to come into view over the next clip. A filter takes the other route,
+    /// through kadr's own compositor.
+    @Test(arguments: [false, true]) func aWideClipSlidesWithinTheFrame(filtered: Bool) async throws {
+        let wide = FileManager.default.temporaryDirectory.appendingPathComponent("wide_\(UUID().uuidString).mp4")
+        _ = try await Video { ImageClip(image(.white, .white), duration: 1) }
+            .preset(.custom(width: 256, height: 64, frameRate: 30, codec: .h264)).export(to: wide)
+        defer { try? FileManager.default.removeItem(at: wide) }
+        let clip = filtered ? VideoClip(url: wide).filter(.brightness(0)) : VideoClip(url: wide)
+
+        // A quarter of the way through, a quarter of the next clip is in view.
+        let right = try await export(Video { clip; Transition.slide(direction: .fromRight, duration: 0.4); second })
+        let yellow = try await rgb(right, at: 0.7, x: 112, y: 32)
+        #expect(yellow[0] > 220 && yellow[1] > 220 && yellow[2] < 40, "the next clip's left edge, got \(yellow)")
+        #expect(try await rgb(right, at: 0.7, x: 48, y: 32).allSatisfy { $0 > 220 })
+
+        let left = try await export(Video { clip; Transition.slide(direction: .fromLeft, duration: 0.4); second })
+        let green = try await rgb(left, at: 0.7, x: 16, y: 32)
+        #expect(green[0] < 40 && green[1] > 100 && green[2] < 60, "the next clip's right edge, got \(green)")
+        #expect(try await rgb(left, at: 0.7, x: 80, y: 32).allSatisfy { $0 > 220 })
+    }
+
     @Test func effectTransition() async throws {
         let run: [any Clip] = [first, EffectTransition(Wipe(), duration: 0.4), second]
         let url = try await export(Video { run; floater })

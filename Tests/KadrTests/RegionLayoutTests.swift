@@ -252,6 +252,30 @@ struct RegionLayoutTests {
         #expect(isWhite(try await rgb(of: url, at: 0.5, 0.75, 0.75)))
     }
 
+    /// A clip that overflows its region slides away within it: the part cut off at the
+    /// sides doesn't come into view over the next clip.
+    @Test func aSlideInARegionShowsOnlyWhatTheRegionDid() async throws {
+        let red = try solid(1, 0, 0), white = try solid(1, 1, 1), green = try solid(0, 1, 0)
+        let url = try await Video {
+            ImageClip(red, duration: 1.5)
+            Track(at: 0) {
+                ImageClip(white, duration: 1)
+                Transition.slide(direction: .fromRight, duration: 0.4)
+                ImageClip(green, duration: 1)
+            }
+            .placed(in: .leftHalf)
+        }
+        .preset(preset)
+        .export(to: outputURL("region_slide"))
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        // A quarter of the way through, a quarter of the next clip is in view.
+        let next = try await rgb(of: url, at: 0.7, 0.45, 0.5)
+        #expect(isGreen(next), "\(next)")
+        #expect(isWhite(try await rgb(of: url, at: 0.7, 0.2, 0.5)))
+        #expect(isRed(try await rgb(of: url, at: 0.7, 0.6, 0.5)))
+    }
+
     /// A Track with a transition, placed in a region, draws inside it only, over what's
     /// below, and before and after the transition.
     @Test func aTrackWithATransitionStaysInItsRegion() async throws {

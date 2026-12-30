@@ -26,6 +26,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   from the file's end: `trimmed(to: 0...3).reversed()` on a ten-second clip played seconds
   10 to 7. It plays 3 to 0. Only that part is processed now, so it's quicker too, and
   frames keep their own length when the source's frame rate varies.
+- **A slide keeps a wide clip inside the frame.** When a clip was cut off at the sides to
+  fill the frame, the cut-off part slid into view over the next clip, and could hide it
+  for most of the transition.
 
 ## [1.6.1] - 2026-12-28
 

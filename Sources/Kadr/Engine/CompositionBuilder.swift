@@ -1411,7 +1411,7 @@ internal enum CompositionBuilder {
 
     /// Hands a transitions-route composition to `KadrVideoCompositor`. Each built-in
     /// instruction becomes a `KadrVideoCompositionInstruction` with the same layer
-    /// instructions, whose opacity and transform ramps the compositor reads back
+    /// instructions, whose opacity, transform and crop the compositor reads back
     /// through `LayerGeometry`, so a dissolve, fade or slide is drawn as before, and the
     /// clips' filters and compositors and the video's compositor run per frame.
     private static func drawInCompositor(
@@ -1544,6 +1544,12 @@ internal enum CompositionBuilder {
 
                     let offset = slideOffset(direction: direction, renderSize: preset.resolution)
 
+                    // Each clip moves as the frame showed it: what filling the frame cut
+                    // off stays off, or it would come into view over the other clip.
+                    func showing(_ base: CGAffineTransform) -> CGRect {
+                        CGRect(origin: .zero, size: preset.resolution).applying(base.inverted())
+                    }
+
                     let outBase = baseTransform(for: track, at: placement.timeRange.start, in: preset.resolution, orientations: orientations) ?? .identity
                     let outEnd = outBase.concatenating(CGAffineTransform(translationX: offset.x, y: offset.y))
                     let outLayer = AVMutableVideoCompositionLayerInstruction(assetTrack: track)
@@ -1552,6 +1558,7 @@ internal enum CompositionBuilder {
                         toEnd:     outEnd.concatenating(cropTransform),
                         timeRange: xRange
                     )
+                    outLayer.setCropRectangle(showing(outBase), at: xRange.start)
 
                     let inBase = baseTransform(for: incomingTrack, at: next.timeRange.start, in: preset.resolution, orientations: orientations) ?? .identity
                     let inStart = inBase.concatenating(CGAffineTransform(translationX: -offset.x, y: -offset.y))
@@ -1561,6 +1568,7 @@ internal enum CompositionBuilder {
                         toEnd:     inBase.concatenating(cropTransform),
                         timeRange: xRange
                     )
+                    inLayer.setCropRectangle(showing(inBase), at: xRange.start)
 
                     inst.layerInstructions = [outLayer, inLayer]
                     instructions.append(inst)
