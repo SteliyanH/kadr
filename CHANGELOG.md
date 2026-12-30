@@ -22,6 +22,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **Exports with overlays work in the iOS Simulator**, from iOS 27.0. They threw,
   because Core Animation crashed there on the video's frames; it no longer gets them.
   Older Simulators still throw, and `Video.diagnose()` still says so.
+- **A trimmed clip played backwards is the right part of the file.** The trim was counted
+  from the file's end: `trimmed(to: 0...3).reversed()` on a ten-second clip played seconds
+  10 to 7. It plays 3 to 0. Only that part is processed now, so it's quicker too, and
+  frames keep their own length when the source's frame rate varies.
 
 ## [1.6.1] - 2026-12-28
 

@@ -2213,7 +2213,7 @@ internal enum CompositionBuilder {
         var assetURL = clip.url
 
         if clip.isReversed {
-            assetURL = try await ReverseProcessor.reverse(videoAt: assetURL)
+            assetURL = try await ReverseProcessor.reverse(videoAt: assetURL, trim: clip.trimRange)
         }
 
         // Filters and compositors are not applied here: since 1.5 every route that
@@ -2225,7 +2225,8 @@ internal enum CompositionBuilder {
 
         let sourceRange: CMTimeRange
         if let trimRange = clip.trimRange {
-            sourceRange = trimRange
+            // The reversed copy holds only the trimmed part.
+            sourceRange = clip.isReversed ? CMTimeRange(start: .zero, duration: trimRange.duration) : trimRange
         } else {
             sourceRange = CMTimeRange(start: .zero, duration: assetDuration)
         }

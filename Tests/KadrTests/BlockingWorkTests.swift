@@ -77,7 +77,8 @@ struct BlockingWorkTests {
         reader.add(output)
         reader.startReading()
         var count = 0
-        while output.copyNextSampleBuffer() != nil { count += 1 }
+        // Some buffers only mark a point in time and hold no frame.
+        while let buffer = output.copyNextSampleBuffer() { count += CMSampleBufferGetNumSamples(buffer) }
         return count
     }
 
@@ -114,5 +115,42 @@ struct BlockingWorkTests {
         #expect(start.b > 200 && start.r < 60, "blue first: \(start)")
         #expect(middle.g > 200 && middle.r < 60, "green in the middle: \(middle)")
         #expect(end.r > 200 && end.g < 60, "red last: \(end)")
+    }
+
+    /// A trimmed clip plays its own part backwards, not the end of the file it's from.
+    /// The second trim starts and ends between frames.
+    @Test(arguments: [(0.0, 1.5), (0.51, 1.49)]) func aTrimmedClipIsReversedWithinItsTrim(_ from: Double, _ to: Double) async throws {
+        let preset = Preset.custom(width: 64, height: 36, frameRate: 30, codec: .h264)
+        let folder = FileManager.default.temporaryDirectory
+        let source = try await Video { Bands() }.preset(preset)
+            .export(to: folder.appendingPathComponent("bands_\(UUID().uuidString).mp4"))
+        defer { try? FileManager.default.removeItem(at: source) }
+        let url = try await Video { VideoClip(url: source).trimmed(to: from...to).reversed() }.preset(preset)
+            .export(to: folder.appendingPathComponent("reversed_\(UUID().uuidString).mp4"))
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let duration = try await AVURLAsset(url: url).load(.duration).seconds
+        #expect(abs(duration - (to - from)) < 0.04, "\(duration) s")
+        let start = try await colour(of: url, at: 0.05)
+        let end = try await colour(of: url, at: duration - 0.1)
+        #expect(start.g > 200 && start.b < 60, "green first: \(start)")
+        #expect(end.r > 200 && end.g < 60, "red last: \(end)")
+    }
+
+    /// A trim that ends just after a frame starts shows it for less time than the file
+    /// can say. That frame is left out rather than written at the same time as the next.
+    @Test func aSliverOfAFrameIsLeftOut() async throws {
+        let source = try await Video { Bands() }
+            .preset(.custom(width: 64, height: 36, frameRate: 30, codec: .h264))
+            .export(to: FileManager.default.temporaryDirectory.appendingPathComponent("bands_\(UUID().uuidString).mp4"))
+        defer { try? FileManager.default.removeItem(at: source) }
+        let trim = CMTimeRange(
+            start: CMTime(value: 500_000, timescale: 1_000_000), end: CMTime(value: 1_000_005, timescale: 1_000_000)
+        )
+        let reversed = try await ReverseProcessor.reverse(videoAt: source, trim: trim)
+        defer { try? FileManager.default.removeItem(at: reversed) }
+        #expect(try await frameCount(reversed) == 15)
+        let start = try await colour(of: reversed, at: 0)
+        #expect(start.r > 200 && start.g < 60, "red, not the green that starts at 1 s: \(start)")
     }
 }
