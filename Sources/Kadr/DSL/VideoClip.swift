@@ -335,8 +335,9 @@ public struct VideoClip: Clip, Sendable {
         return trimmed(to: CMTimeRange(start: start, duration: CMTimeSubtract(end, start)))
     }
 
-    /// Play this clip backwards. The source is pre-processed via a temporary file before
-    /// composition; for very long clips this can be memory-intensive.
+    /// Play this clip, or the part of it that's ``trimmed(to:)-(CMTimeRange)``, backwards.
+    /// That part is written backwards to a temporary file before composition, so a long
+    /// one takes a while.
     public func reversed() -> VideoClip {
         with { $0.isReversed = true }
     }
