@@ -156,6 +156,41 @@ struct TransitionEffectTests {
         #expect(try await colour(in: url, at: 0.25, x: 112) == .red)
     }
 
+    /// In a region, the transition's frame is the region: a wipe goes across that, from
+    /// its left edge.
+    @Test func insideATrackInARegion() async throws {
+        let red = try await clip(blue: 0, green: 0, red: 255)
+        let blue = try await clip(blue: 255, green: 0, red: 0)
+        let green = try await clip(blue: 0, green: 255, red: 0)
+        let url = try await export(Video {
+            VideoClip(url: green).trimmed(to: 0...1)
+            Track(at: 0) {
+                VideoClip(url: red).trimmed(to: 0...0.5)
+                EffectTransition(Wipe(), duration: 0.5)
+                VideoClip(url: blue)
+            }
+            .placed(in: .rightHalf)
+        })
+        #expect(try await colour(in: url, at: 0.25, x: 32) == .other)
+        #expect(try await colour(in: url, at: 0.25, x: 74) == .blue)
+        #expect(try await colour(in: url, at: 0.25, x: 118) == .red)
+    }
+
+    /// With the video cropped, the frame is what's left of it, next to other tracks or not.
+    @Test(arguments: [false, true])
+    func inACroppedVideo(nextToATrack: Bool) async throws {
+        let red = try await clip(blue: 0, green: 0, red: 255)
+        let blue = try await clip(blue: 255, green: 0, red: 0)
+        let url = try await export(Video {
+            VideoClip(url: red).trimmed(to: 0...0.5)
+            EffectTransition(Wipe(), duration: 0.5)
+            VideoClip(url: blue)
+            if nextToATrack { VideoClip(url: red).transform(Transform(center: .topLeft, scale: 0.1)).at(time: 0.0) }
+        }.crop(at: .topLeft, size: .normalized(width: 0.5, height: 1), anchor: .topLeft))
+        #expect(try await colour(in: url, at: 0.25, x: 20) == .blue)
+        #expect(try await colour(in: url, at: 0.25, x: 44) == .red)
+    }
+
     // MARK: - Placement and routing
 
     @Test(arguments: [

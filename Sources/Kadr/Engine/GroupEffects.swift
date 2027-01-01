@@ -9,12 +9,15 @@ struct GroupEffects: Sendable {
     let range: CMTimeRange
     let effects: [any VideoEffect]
     let target: EffectTarget
+    /// A Track's opacity, which fades what the effects draw. Added in 1.6.2.
+    var opacity: Double = 1
     var renderers: [any VideoEffectRenderer] = []
 
-    init(range: CMTimeRange, effects: [any VideoEffect], target: EffectTarget) {
+    init(range: CMTimeRange, effects: [any VideoEffect], target: EffectTarget, opacity: Double = 1) {
         self.range = range
         self.effects = effects
         self.target = target
+        self.opacity = opacity
     }
 
     mutating func prepare(in setup: EffectSetup) async throws {
@@ -33,6 +36,7 @@ struct GroupEffects: Sendable {
             duration: range.duration, renderSize: renderSize
         )
         let frame = CGRect(origin: .zero, size: renderSize)
-        return renderers.reduce(image) { $1.render($0, context: context) }.cropped(to: frame)
+        let drawn = renderers.reduce(image) { $1.render($0, context: context) }.cropped(to: frame)
+        return TransitionGroup.faded(drawn, Float(opacity))
     }
 }

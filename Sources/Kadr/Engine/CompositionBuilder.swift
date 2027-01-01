@@ -530,6 +530,9 @@ internal enum CompositionBuilder {
                     // alongside the parallel-track's animations array so the layer
                     // instruction gets per-inner-clip setTransform / setOpacity calls.
                     let groupStart = insertion
+                    // With effects the Track is faded after them, as a whole.
+                    let hasEffects = runsInCompositor && !track.effects.isEmpty
+                    let clipFactor = hasEffects ? 1.0 : track.opacityFactor
                     for innerClip in track.clips.map({ inheritingLayout($0, from: track) }) {
                         let beforeIP = insertion
                         let contributesAudio = try await insertChainClip(
@@ -552,7 +555,7 @@ internal enum CompositionBuilder {
                         // so makeLayerInstruction can multiply at emit time. Records
                         // emit even for clips without their own transform/opacity when
                         // the track factor isn't 1.0, so the fade applies uniformly.
-                        if innerClip.hasAnimationOrLayout || track.opacityFactor != 1.0 || region != nil || fit != nil {
+                        if innerClip.hasAnimationOrLayout || clipFactor != 1.0 || region != nil || fit != nil {
                             parallelAnimations.append(ClipAnimationInfo(
                                 clipStart: beforeIP,
                                 clipDuration: CMTimeSubtract(insertion, beforeIP),
@@ -560,14 +563,14 @@ internal enum CompositionBuilder {
                                 transformAnimation: innerClip.transformAnimation,
                                 opacity: innerClip.opacity,
                                 opacityAnimation: innerClip.opacityAnimation,
-                                opacityFactor: track.opacityFactor
+                                opacityFactor: clipFactor
                             ))
                         }
                     }
-                    if runsInCompositor, !track.effects.isEmpty {
+                    if hasEffects {
                         trackEffects[parallelTrack.trackID] = GroupEffects(
                             range: CMTimeRange(start: groupStart, end: insertion),
-                            effects: track.effects, target: .track(track.clipID)
+                            effects: track.effects, target: .track(track.clipID), opacity: track.opacityFactor
                         )
                     }
                 }
@@ -642,13 +645,14 @@ internal enum CompositionBuilder {
                 layerWork, tracks: videoTracks, orientations: orientations, setup: setup
             )
             if !groups.isEmpty {
-                // A group's clips and effects draw on the canvas, before the crop.
+                // A group's clips draw on the canvas, before the crop; its effects see the
+                // video's frame, as the other routes' do.
                 let canvasSetup = cropRect == nil ? setup : effectSetup(renderSize: preset.resolution, preset: preset)
                 kadrInstruction.layerWork.merge(
                     try await resolved(groupWork, tracks: videoTracks, orientations: orientations, setup: canvasSetup)
                 ) { $0 + $1 }
                 for var group in groups {
-                    try await group.effects?.prepare(in: canvasSetup)
+                    try await group.effects?.prepare(in: setup)
                     kadrInstruction.transitionGroups.append(group)
                 }
             }

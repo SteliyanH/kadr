@@ -415,6 +415,55 @@ struct EffectTests {
         #expect(try await isWhite(url))
     }
 
+    /// Counts a pixel as covered only where it's all there, so a faded clip isn't.
+    private struct WhitenSolid: VideoEffect, VideoEffectRenderer {
+        func render(_ image: CIImage, context: EffectContext) -> CIImage {
+            let solid = image.applyingFilter("CIColorMatrix", parameters: [
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 10), "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: -9),
+            ])
+            return CIImage(color: .white).cropped(to: image.extent).applyingFilter("CIBlendWithAlphaMask", parameters: [
+                kCIInputBackgroundImageKey: CIImage(color: .clear).cropped(to: image.extent), kCIInputMaskImageKey: solid,
+            ])
+        }
+    }
+
+    /// The Track is faded as a whole, after its effects, whether or not it has a transition.
+    @Test(arguments: [false, true])
+    func aTracksOpacityComesAfterItsEffects(hasTransition: Bool) async throws {
+        let red = try await redClip()
+        let url = try await export(Video {
+            VideoClip(url: red)
+            Track(at: 0) {
+                VideoClip(url: red).trimmed(to: 0...0.6)
+                if hasTransition { Transition.dissolve(duration: 0.1) }
+                VideoClip(url: red).trimmed(to: 0...0.4)
+            }
+            .effect(WhitenSolid())
+            .opacity(0.5)
+        })
+        let (_, g, b) = try await pixel(url, at: 0.3)
+        #expect((100...190).contains(g) && (100...190).contains(b), "half white over red, not \(g), \(b)")
+    }
+
+    /// A Track's effect sees the frame as it's exported, without what the video's crop
+    /// leaves out, whether or not it has a transition.
+    @Test(arguments: [false, true])
+    func aTracksEffectSeesTheCroppedFrame(hasTransition: Bool) async throws {
+        let red = try await redClip()
+        let log = Targets()
+        _ = try await export(Video {
+            VideoClip(url: red)
+            Track(at: 0) {
+                VideoClip(url: red).trimmed(to: 0...0.6)
+                if hasTransition { Transition.dissolve(duration: 0.1) }
+                VideoClip(url: red).trimmed(to: 0...0.4)
+            }
+            .effect(TargetRecording(log: log))
+        }.crop(at: .topLeft, size: .normalized(width: 0.5, height: 0.5), anchor: .topLeft))
+        #expect(!log.allContexts.isEmpty)
+        #expect(log.allContexts.allSatisfy { $0.renderSize == CGSize(width: 64, height: 32) }, "\(log.allContexts.first?.renderSize ?? .zero)")
+    }
+
     @Test func videoAndTrackEffectsRoute() {
         let a = VideoClip(url: URL(fileURLWithPath: "/tmp/a.mov"))
         #expect(CompositionBuilder.route(for: [a], multiInputCompositor: nil, videoEffects: [Whiten()]) == .multiTrack(inCompositor: true))
