@@ -120,7 +120,7 @@ public struct Track: Clip, Sendable {
     /// Apply a per-track opacity factor in `0...1`. Multiplies every inner clip's
     /// effective opacity at render time. `1.0` (default) is fully opaque; `0.5`
     /// fades the entire track to half opacity. Useful for fading B-roll over A-roll
-    /// without per-clip wiring.
+    /// without per-clip wiring. A Track's ``effects`` draw first, and what they draw fades.
     ///
     /// ```swift
     /// Track {

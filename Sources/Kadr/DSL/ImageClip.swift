@@ -100,7 +100,8 @@ public struct ImageClip: Clip, Sendable {
     }
 
     /// Adds a ``VideoEffect`` to this clip. Effects run per frame in the order they
-    /// were added, on the image at its own size, before the clip is placed. Added in 1.5.
+    /// were added, on the image at the size it takes up in the frame, before the clip's
+    /// transform. Added in 1.5.
     public func effect(_ effect: any VideoEffect) -> ImageClip {
         with { $0.effects.append(effect) }
     }

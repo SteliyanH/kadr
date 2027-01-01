@@ -29,6 +29,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **A slide keeps a wide clip inside the frame.** When a clip was cut off at the sides to
   fill the frame, the cut-off part slid into view over the next clip, and could hide it
   for most of the transition.
+- **A `Track`'s effects and opacity always work in the same order**: the effects first, then
+  the Track is faded as a whole. Without a transition in the Track its clips were faded
+  before the effects drew on them, so adding one changed how the Track looked.
+- **A custom transition or Track effect gets the right frame.** In a Track placed in a
+  region, an `EffectTransition`'s two images didn't start at the origin, so one that
+  measured from there, as the `Wipe` in the documentation does, drew in the wrong place. In
+  a cropped video with more than one track, transitions and the effects of a Track with
+  transitions got the frame before the crop instead of the one that's exported.
 
 ## [1.6.1] - 2026-12-28
 
